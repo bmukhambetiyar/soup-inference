@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# big server logs stay out of git; result JSONs and gpu.csv are committed as evidence for the README
+results/**/server.log
