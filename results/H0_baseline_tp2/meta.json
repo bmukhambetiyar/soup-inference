@@ -1,0 +1,11 @@
+{
+ "run": "H0_baseline_tp2",
+ "mode": "tp2",
+ "extra_args": "",
+ "smoke": false,
+ "startup_s": 645,
+ "gpu_mean_util": {
+  "0": 39.2,
+  "1": 39.2
+ }
+}
