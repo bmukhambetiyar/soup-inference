@@ -1,0 +1,17 @@
+{
+ "run": "H4_tp2_eagle3_dyn",
+ "MODE": "tp2",
+ "MODEL_REPO": "Qwen/Qwen3-8B",
+ "MODEL_REVISION": "b968826d9c46dd6066d109eabc6255188de91218",
+ "DRAFT_REPO": "RedHatAI/Qwen3-8B-speculator.eagle3",
+ "SPEC_TOKENS": "3",
+ "SPEC_METHOD": "eagle3",
+ "SPEC_PER_BS": "auto",
+ "EXTRA_ARGS": "--max-model-len 8192 --compilation-config {\"max_cudagraph_capture_size\":128} --kv-cache-memory 3530349056",
+ "smoke": false,
+ "startup_s": 195,
+ "gpu_mean_util": {
+  "0": 95.3,
+  "1": 95.2
+ }
+}

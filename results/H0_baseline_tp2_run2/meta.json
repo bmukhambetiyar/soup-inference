@@ -1,0 +1,11 @@
+{
+ "run": "H2_tp2_aqw",
+ "mode": "tp2",
+ "extra_args": "",
+ "smoke": false,
+ "startup_s": 840,
+ "gpu_mean_util": {
+  "0": 93.5,
+  "1": 93.6
+ }
+}
