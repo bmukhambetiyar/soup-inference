@@ -18,12 +18,27 @@ EXTRA_ARGS="${EXTRA_ARGS:-}"
 GATE_K="${GATE_K:-0}"                  # >0 = put server/gate.py in front: at most GATE_K long prompts in vLLM at once
 VLLM_VERSION="0.34.0"
 
+# Pre-downloaded packages/weights from an attached Kaggle Dataset (see notebook/prepare_dataset.ipynb).
+# Found automatically under /kaggle/input/*/; without a dataset everything is downloaded as before.
+WHEELS_DIR="${WHEELS_DIR:-$(ls -d /kaggle/input/*/wheels 2>/dev/null | head -1)}"
+LOCAL_MODELS="${LOCAL_MODELS:-$(ls -d /kaggle/input/*/models 2>/dev/null | head -1)}"
+
 if ! python -c "import vllm, sys; sys.exit(vllm.__version__ != '$VLLM_VERSION')" 2>/dev/null; then
-  echo "[serve] installing vllm==$VLLM_VERSION ..."
-  pip install -q "vllm==$VLLM_VERSION"
+  if [ -n "$WHEELS_DIR" ]; then
+    echo "[serve] installing vllm==$VLLM_VERSION offline from $WHEELS_DIR ..."
+    pip install -q --no-index --find-links "$WHEELS_DIR" "vllm==$VLLM_VERSION"
+  else
+    echo "[serve] installing vllm==$VLLM_VERSION from PyPI ..."
+    pip install -q "vllm==$VLLM_VERSION"
+  fi
 fi
 
-download() {  # download <repo> <revision> <dir>, skipped if already there
+download() {  # download <repo> <revision> <dir>; skipped if already there or copied from the dataset
+  local name="${1##*/}"
+  if [ ! -f "$3/config.json" ] && [ -n "$LOCAL_MODELS" ] && [ -f "$LOCAL_MODELS/$name/config.json" ]; then
+    echo "[serve] using $1 from $LOCAL_MODELS/$name"
+    mkdir -p "$(dirname "$3")" && ln -sfn "$LOCAL_MODELS/$name" "$3"
+  fi
   if [ ! -f "$3/config.json" ]; then
     echo "[serve] downloading $1 ($2) to $3 ..."
     python - "$1" "$2" "$3" <<'PY'
@@ -31,7 +46,7 @@ import sys
 from huggingface_hub import snapshot_download
 repo, rev, local_dir = sys.argv[1:4]
 snapshot_download(repo, revision=rev, local_dir=local_dir,
-                  allow_patterns=["*.json", "*.safetensors", "*.txt", "tokenizer*", "*.model"])
+                  allow_patterns=["*.json", "*.safetensors", "*.txt", "*.jinja", "tokenizer*", "*.model"])
 PY
   fi
 }
