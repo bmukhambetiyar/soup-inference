@@ -44,14 +44,24 @@ Quality: 75.3% on the public set (pass mark for us: ≥ 72.3%).
 | # | Hypothesis | Expectation | Result | Numbers (S1 / S2 / S3 / S4 good/min · quality · score) |
 |---|---|---|---|---|
 | H0 | Reproduce the baseline (`MODE=tp2`, engine defaults) in my own Kaggle session | ≈ published numbers, score ≈ 0 ± 20 | Confirmed: baseline reproduced within 3% (S3 +9%, within the session noise the organisers mention). Startup 645 s, of which ~315 s is installing vLLM | S1 54.0 / S2 3.2 / S3 2.4 / S4 54.0 · quality 75.7% · score +0.3 |
-| H1 | Pipeline parallel instead of tensor parallel (`MODE=pp2`), fp16 | Fewer PCIe exchanges (1 vs ~72 per generation step). S2: noticeably better, 64 documents keep the pipeline full, so both GPUs are busy; S1: about the same, maybe better: while GPU1 finishes one group of requests, GPU0 already starts the next, but each word may come slower (TPOT limit 200 ms, baseline 130 ms, ~70 ms margin); S3: noticeably worse, with one request only one GPU works at any moment while the other waits; S4: little better, similar to S1, with a drop at the beginning and the end when there are few users | Rejected: worse in every scenario (x0.68–0.82). TPOT grew ~35–45% (S1 130→178 ms, S3 44→62 ms): in PP each token passes GPU0 then GPU1 one after the other, so every single request gets slower. The load is closed-loop (fixed number of clients waiting for answers), so slower answers mean fewer answers per minute; the pipeline's extra throughput cannot be used. TP's all-reduces on 2×T4 turned out cheaper than expected | S1 38.0 / S2 2.3 / S3 1.8 / S4 37.5 · quality 75.7% · score +0.0 |
+| H1 | Pipeline parallel instead of tensor parallel (`MODE=pp2`), fp16 | Fewer PCIe exchanges (1 vs ~72 per generation step). S2: noticeably better, 64 documents keep the pipeline full, so both GPUs are busy; S1: about the same, maybe better: while GPU1 finishes one group of requests, GPU0 already starts the next, but each word may come slower (TPOT limit 200 ms, baseline 130 ms, ~70 ms margin); S3: noticeably worse, with one request only one GPU works at any moment while the other waits; S4: little better, similar to S1, with a drop at the beginning and the end when there are few users | Rejected: worse in every scenario (×0.68–0.82), same in 2 sessions. In PP the two GPUs work on each answer one after the other, so every answer is slower. Clients wait for their answers, so slower answers = fewer answers per minute. Only the S3 prediction was right | S1 38.0 / S2 2.3 / S3 1.8 / S4 37.5 · quality 75.7% · score +0.0 |
 | H2 | Tune vLLM limits (`--max-num-seqs`, `--max-model-len`, `--gpu-memory-utilization`, chunked prefill) | Defaults are made for other GPUs; better batching | _pending_ | |
 | H3 | INT4 weights + data parallel: one full copy per GPU behind a router | No GPU-to-GPU traffic, faster decode, more KV cache | _pending_ | |
 | H4 | Router keeps each dialog on the same GPU | Prefix cache hits in S1 | _pending_ | |
 
+## Key findings
+
+1. **Speed of each answer is what counts.** In S1, S3 and S4 no request broke a speed limit. The score only depends on how many answers finish in time, and the clients wait for each answer. Faster answers → more points.
+2. **S2 is limited by memory and reading speed.** The GPU memory for long documents fills up, so only ~16 of 64 documents are processed at once; the rest wait.
+3. **GPU utilisation (nvidia-smi) does not show speed.** It was ~100 % for both TP and PP, though PP was 30 % slower.
+4. **Startup is ~10 min, half of it is installing vLLM.** Pre-installed packages would save the most time.
+5. **Quality check has ~±1 % noise.** The same model gave 2 different answers out of 300.
+
+**Next:** compress the model weights (quantization). It should make every answer faster and free memory for S2.
+
 ## What did not work
 
-- **H1, pipeline parallel (`pp2`):** slower than tensor parallel in all four scenarios. Lesson: in this contest the load is closed-loop, so per-request latency limits goodput; trading latency for throughput does not pay off.
+- **H1, pipeline parallel (`pp2`):** about 30 % slower than the baseline in all four scenarios, because each answer became slower.
 
 ## Third-party code and licences
 
