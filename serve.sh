@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Usage: MODE=tp2|pp2 [EXTRA_ARGS="<vllm flags>"] bash serve.sh  ->  http://localhost:8000, model "qwen3-8b"
+# Usage: MODE=tp2|pp2 [MODEL_REPO=...] [DRAFT_REPO=Qwen/Qwen3-0.6B SPEC_TOKENS=3] [EXTRA_ARGS="<vllm flags>"] bash serve.sh
+#        -> http://localhost:8000, model "qwen3-8b"
 set -euo pipefail
 
 MODE="${MODE:-tp2}"
@@ -7,6 +8,10 @@ PORT="${PORT:-8000}"
 MODEL_REPO="${MODEL_REPO:-Qwen/Qwen3-8B}"
 MODEL_REVISION="${MODEL_REVISION:-b968826d9c46dd6066d109eabc6255188de91218}"
 MODEL_DIR="${MODEL_DIR:-/tmp/models/${MODEL_REPO##*/}}"
+DRAFT_REPO="${DRAFT_REPO:-}"            # empty = no speculative decoding
+DRAFT_REVISION="${DRAFT_REVISION:-main}"
+DRAFT_DIR="${DRAFT_DIR:-/tmp/models/${DRAFT_REPO##*/}}"
+SPEC_TOKENS="${SPEC_TOKENS:-3}"         # how many words the draft model guesses per step
 EXTRA_ARGS="${EXTRA_ARGS:-}"
 VLLM_VERSION="0.34.0"
 
@@ -15,13 +20,25 @@ if ! python -c "import vllm, sys; sys.exit(vllm.__version__ != '$VLLM_VERSION')"
   pip install -q "vllm==$VLLM_VERSION"
 fi
 
-if [ ! -f "$MODEL_DIR/config.json" ]; then
-  echo "[serve] downloading $MODEL_REPO ($MODEL_REVISION) to $MODEL_DIR ..."
-  python - <<PY
+download() {  # download <repo> <revision> <dir>, skipped if already there
+  if [ ! -f "$3/config.json" ]; then
+    echo "[serve] downloading $1 ($2) to $3 ..."
+    python - "$1" "$2" "$3" <<'PY'
+import sys
 from huggingface_hub import snapshot_download
-snapshot_download("$MODEL_REPO", revision="$MODEL_REVISION", local_dir="$MODEL_DIR",
+repo, rev, local_dir = sys.argv[1:4]
+snapshot_download(repo, revision=rev, local_dir=local_dir,
                   allow_patterns=["*.json", "*.safetensors", "*.txt", "tokenizer*", "*.model"])
 PY
+  fi
+}
+
+download "$MODEL_REPO" "$MODEL_REVISION" "$MODEL_DIR"
+
+SPEC=()
+if [ -n "$DRAFT_REPO" ]; then
+  download "$DRAFT_REPO" "$DRAFT_REVISION" "$DRAFT_DIR"
+  SPEC=(--speculative-config "{\"model\": \"$DRAFT_DIR\", \"num_speculative_tokens\": $SPEC_TOKENS}")
 fi
 
 case "$MODE" in
@@ -30,6 +47,6 @@ case "$MODE" in
   *)   echo "[serve] unknown MODE=$MODE (use tp2 or pp2)"; exit 1 ;;
 esac
 
-echo "[serve] MODE=$MODE  PARALLEL=$PARALLEL  EXTRA_ARGS=$EXTRA_ARGS"
+echo "[serve] MODE=$MODE  MODEL=$MODEL_REPO  DRAFT=${DRAFT_REPO:-none}  SPEC_TOKENS=$SPEC_TOKENS  EXTRA_ARGS=$EXTRA_ARGS"
 # shellcheck disable=SC2086
-exec vllm serve "$MODEL_DIR" --served-model-name qwen3-8b $PARALLEL --dtype half --port "$PORT" $EXTRA_ARGS
+exec vllm serve "$MODEL_DIR" --served-model-name qwen3-8b $PARALLEL --dtype half --port "$PORT" "${SPEC[@]}" $EXTRA_ARGS
