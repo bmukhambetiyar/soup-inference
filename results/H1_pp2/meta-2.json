@@ -1,0 +1,11 @@
+{
+ "run": "H1_pp2",
+ "mode": "pp2",
+ "extra_args": "",
+ "smoke": false,
+ "startup_s": 585,
+ "gpu_mean_util": {
+  "0": 95.0,
+  "1": 94.9
+ }
+}
