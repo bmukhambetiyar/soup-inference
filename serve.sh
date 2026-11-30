@@ -11,7 +11,9 @@ MODEL_DIR="${MODEL_DIR:-/tmp/models/${MODEL_REPO##*/}}"
 DRAFT_REPO="${DRAFT_REPO:-}"            # empty = no speculative decoding
 DRAFT_REVISION="${DRAFT_REVISION:-main}"
 DRAFT_DIR="${DRAFT_DIR:-/tmp/models/${DRAFT_REPO##*/}}"
-SPEC_TOKENS="${SPEC_TOKENS:-3}"         # how many words the draft model guesses per step
+SPEC_TOKENS="${SPEC_TOKENS:-3}"         # how many words the draft model guesses per step (K)
+SPEC_METHOD="${SPEC_METHOD:-}"          # empty = separate small model; "eagle3" = EAGLE-3 draft head
+SPEC_PER_BS="${SPEC_PER_BS:-}"          # optional K by load: [[from,to,K],...], or "auto" = computed by tools/spec_table.py
 EXTRA_ARGS="${EXTRA_ARGS:-}"
 VLLM_VERSION="0.34.0"
 
@@ -38,7 +40,11 @@ download "$MODEL_REPO" "$MODEL_REVISION" "$MODEL_DIR"
 SPEC=()
 if [ -n "$DRAFT_REPO" ]; then
   download "$DRAFT_REPO" "$DRAFT_REVISION" "$DRAFT_DIR"
-  SPEC=(--speculative-config "{\"model\": \"$DRAFT_DIR\", \"num_speculative_tokens\": $SPEC_TOKENS}")
+  CFG="\"model\": \"$DRAFT_DIR\", \"num_speculative_tokens\": $SPEC_TOKENS"
+  [ -n "$SPEC_METHOD" ] && CFG="$CFG, \"method\": \"$SPEC_METHOD\""
+  [ "$SPEC_PER_BS" = "auto" ] && SPEC_PER_BS="$(python "$(dirname "$0")/tools/spec_table.py")"
+  [ -n "$SPEC_PER_BS" ] && CFG="$CFG, \"num_speculative_tokens_per_batch_size\": $SPEC_PER_BS"
+  SPEC=(--speculative-config "{$CFG}")
 fi
 
 case "$MODE" in
@@ -47,6 +53,6 @@ case "$MODE" in
   *)   echo "[serve] unknown MODE=$MODE (use tp2 or pp2)"; exit 1 ;;
 esac
 
-echo "[serve] MODE=$MODE  MODEL=$MODEL_REPO  DRAFT=${DRAFT_REPO:-none}  SPEC_TOKENS=$SPEC_TOKENS  EXTRA_ARGS=$EXTRA_ARGS"
+echo "[serve] MODE=$MODE  MODEL=$MODEL_REPO  DRAFT=${DRAFT_REPO:-none}  SPEC_TOKENS=$SPEC_TOKENS  SPEC_METHOD=${SPEC_METHOD:-draft_model}  SPEC_PER_BS=${SPEC_PER_BS:-none}  EXTRA_ARGS=$EXTRA_ARGS"
 # shellcheck disable=SC2086
 exec vllm serve "$MODEL_DIR" --served-model-name qwen3-8b $PARALLEL --dtype half --port "$PORT" "${SPEC[@]}" $EXTRA_ARGS
