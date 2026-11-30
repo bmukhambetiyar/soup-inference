@@ -4,7 +4,9 @@ set -euo pipefail
 
 MODE="${MODE:-tp2}"
 PORT="${PORT:-8000}"
-MODEL_DIR="${MODEL_DIR:-/tmp/models/Qwen3-8B}"
+MODEL_REPO="${MODEL_REPO:-Qwen/Qwen3-8B}"
+MODEL_REVISION="${MODEL_REVISION:-b968826d9c46dd6066d109eabc6255188de91218}"
+MODEL_DIR="${MODEL_DIR:-/tmp/models/${MODEL_REPO##*/}}"
 EXTRA_ARGS="${EXTRA_ARGS:-}"
 VLLM_VERSION="0.34.0"
 
@@ -14,10 +16,10 @@ if ! python -c "import vllm, sys; sys.exit(vllm.__version__ != '$VLLM_VERSION')"
 fi
 
 if [ ! -f "$MODEL_DIR/config.json" ]; then
-  echo "[serve] downloading Qwen3-8B to $MODEL_DIR ..."
+  echo "[serve] downloading $MODEL_REPO ($MODEL_REVISION) to $MODEL_DIR ..."
   python - <<PY
 from huggingface_hub import snapshot_download
-snapshot_download("Qwen/Qwen3-8B", revision="b968826d9c46dd6066d109eabc6255188de91218", local_dir="$MODEL_DIR",
+snapshot_download("$MODEL_REPO", revision="$MODEL_REVISION", local_dir="$MODEL_DIR",
                   allow_patterns=["*.json", "*.safetensors", "*.txt", "tokenizer*", "*.model"])
 PY
 fi
