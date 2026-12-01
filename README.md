@@ -1,42 +1,69 @@
 # soup-inference
 
-Inference server for **Qwen3-8B on Kaggle 2×NVIDIA T4** (Soup DevOps contest, cohort 2).
+Inference server for **Qwen3-8B on Kaggle 2×NVIDIA T4** (Soup DevOps contest, cohort 2), plus the bonus model **Qwen3-30B-A3B**.
 Goal: more useful answers per minute (goodput) than the organisers' baseline in scenarios S1–S4, without losing quality.
+
+## Result
+
+| Model | S1 | S2 | S3 | S4 | Quality | Errors | Score |
+|---|---|---|---|---|---|---|---|
+| **Qwen3-8B** (H8, main solution) | 83.5 (×1.53) | 4.2 (×1.27) | 10.0 (×4.55) | 84.0 (×1.53) | 74.3% (300 tasks; 75.3–75.7% in other runs, 76.0% on the 1000-task hidden set; baseline 75.3%) | 0 | **+81.7** |
+| Qwen3-30B-A3B (B1, bonus) | 75.5 (×1.02) | 4.4 (×1.63) | 14.2 (×1.29) | 85.5 (×1.04) | see Bonus | 0 | **+20.7** |
+
+Both GPUs are ~95% busy in S1, S2, S4. Server ready in 120–330 s after the start cell (vLLM already installed in that session); a clean session adds ~110 s for the offline install.
+
+## Solution
+
+```
+loadgen ──► :8000 server/gate.py ──► :8001 vLLM 0.34, Qwen3-8B GPTQ-Int8, tensor parallel over GPU0 + GPU1
+            long-prompt gate                 EAGLE-3 speculative decoding, number of guesses K chosen by load
+            (≤2 long prompts inside,
+             shortest first)
+```
+
+1. **Tensor parallel over both T4** (H0, H1). Pipeline parallel was ~30% slower: its two GPUs work on each answer one after the other.
+2. **8-bit weights** (H7): `JunHowie/Qwen3-8B-GPTQ-Int8`. Every step reads half as many bytes; quality equals fp16 (76.0% on 1000 tasks). 4-bit AWQ was too close to the quality pass mark (H2).
+3. **Speculative decoding with an EAGLE-3 head** (H4, H5). A 1-layer draft guesses up to 3 words, Qwen3-8B checks them all in one step and keeps only the words it would have written itself, so answers do not change. How many words to guess depends on how many requests are running: `tools/spec_table.py` turns a simple step-time model into the table `[[1,16,3],[17,42,2],[43,64,1],[65,512,0]]` (`SPEC_PER_BS=auto`).
+4. **Memory for the KV cache** (H3, H4): CUDA graphs only up to 128 tokens per step (no decode step here is bigger) and `--kv-cache-memory` set by hand. Without this the draft and the graphs left almost no KV cache.
+5. **Long-prompt gate** (H6, H8): a ~120-line proxy. At most 2 prompts longer than 10,000 characters are inside vLLM at a time; the waiting ones go in shortest first. The S2 answers are then written in seconds instead of being stretched by the next documents' reading, and more documents finish inside the 207 s limit. Chat and single-user requests are never held.
+6. **Fast start** (H11, H12): vLLM is installed from wheels in an attached Kaggle notebook output; model weights come from HuggingFace (faster than reading them from the input).
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
-| `serve.sh` | Starts the server with one command. `MODE=tp2` or `pp2`, model and draft via env vars, extra vLLM flags via `EXTRA_ARGS`, `GATE_K` for the gate |
-| `server/gate.py` | Long-prompt gate: small proxy in front of vLLM (H6) |
+| `serve.sh` | Starts the server with one command. Model, draft, K table, gate and extra vLLM flags via env vars; installs vLLM offline if wheels are attached |
+| `server/gate.py` | Long-prompt gate: small proxy in front of vLLM (H6, H8) |
 | `tools/spec_table.py` | Step-time model that picks the number of guesses K for each load (H4, H5) |
-| `notebook/prepare_dataset.ipynb` | One-off notebook: vLLM wheels (and weights, not used, see finding 9) for a faster start |
-| `notebook/run_on_kaggle.ipynb` | Kaggle notebook: clones this repo, starts the server, runs quality check + load test + score, saves results |
-| `kit/` | The organisers' kit, unchanged: load generator, quality check, scoring, baseline |
-| `results/<run>/` | Evidence for every experiment: `run.json`, `quality.json`, `score.txt`, `gpu.csv`, `meta.json` |
+| `notebook/run_on_kaggle.ipynb` | Kaggle notebook: clones this repo, starts the server (`PRESET = "8b"` or `"30b"`), runs quality check + load test + score, saves results and a zip |
+| `notebook/prepare_dataset.ipynb` | One-off notebook: downloads the vLLM wheels; its output is attached to the main notebook as an input |
+| `kit/` | The organisers' kit, unchanged: load generator, quality check, scoring, baselines |
+| `results/<run>/` | Evidence for every experiment: `run.json`, `quality.json`, `score.txt`, `gpu.csv`, `cpu.csv`, `meta.json` (settings and startup time) |
 
 ## How to run
 
-In a Kaggle notebook with **GPU T4 x2** and **Internet On**:
+**Kaggle notebook** (GPU T4 x2, Internet On): open `notebook/run_on_kaggle.ipynb`, attach the wheels notebook as an input (Add Input → Notebooks; optional, makes the start ~3 min faster), set `PRESET = "8b"` (main) or `"30b"` (bonus) in the second cell, Run All.
+
+**By hand**, the main solution:
 
 ```bash
 git clone https://github.com/bmukhambetiyar/soup-inference.git && cd soup-inference
-MODE=tp2 bash serve.sh          # baseline layout, http://localhost:8000, model name qwen3-8b
-
-# best config (H6)
-MODE=tp2 DRAFT_REPO=RedHatAI/Qwen3-8B-speculator.eagle3 DRAFT_REVISION=08610ffa01dd9f16731fe8f627b85905b6aa51c4 \
-SPEC_METHOD=eagle3 SPEC_PER_BS=auto GATE_K=2 \
-EXTRA_ARGS='--max-model-len 8192 --compilation-config {"max_cudagraph_capture_size":128} --kv-cache-memory 3530349056' \
-bash serve.sh
+MODEL_REPO=JunHowie/Qwen3-8B-GPTQ-Int8 MODEL_REVISION=e131f54dea2ba1f99bbee218f75548ed00646cb9 \
+DRAFT_REPO=RedHatAI/Qwen3-8B-speculator.eagle3 DRAFT_REVISION=08610ffa01dd9f16731fe8f627b85905b6aa51c4 \
+SPEC_METHOD=eagle3 SPEC_PER_BS=auto GATE_K=2 GATE_ORDER=sjf \
+EXTRA_ARGS='--max-model-len 8192 --compilation-config {"max_cudagraph_capture_size":128} --kv-cache-memory 5368709120' \
+bash serve.sh                    # http://localhost:8000, model name qwen3-8b
 ```
 
-Or open `notebook/run_on_kaggle.ipynb` and run the cells top to bottom.
+`MODE=tp2 bash serve.sh` with no other variables starts the baseline layout (fp16 Qwen3-8B, no draft, no gate).
 
 ## Weights
 
-- **Main model:** original `Qwen/Qwen3-8B`, revision `b968826d9c46dd6066d109eabc6255188de91218` (same as the baseline), served in fp16. Apache-2.0.
-- **Speculative decoding draft (H4–H6):** [`RedHatAI/Qwen3-8B-speculator.eagle3`](https://huggingface.co/RedHatAI/Qwen3-8B-speculator.eagle3), revision `08610ffa01dd9f16731fe8f627b85905b6aa51c4`, Apache-2.0, public. Trained by Red Hat with the [speculators](https://github.com/vllm-project/speculators) library on ShareGPT_Vicuna_unfiltered and ultrachat_200k (model card); the library's data config uses the `train_sft` split of ultrachat_200k, not the `test_sft` file the load generator uses. Qwen3-8B verifies every guessed word (standard lossless verification), so answers are Qwen3-8B answers; quality equals the baseline.
-- **Main model, 8-bit (H7):** [`JunHowie/Qwen3-8B-GPTQ-Int8`](https://huggingface.co/JunHowie/Qwen3-8B-GPTQ-Int8), revision `e131f54dea2ba1f99bbee218f75548ed00646cb9`, Apache-2.0, public. GPTQ 8-bit, group size 128, made from `Qwen/Qwen3-8B` with gptqmodel 4.0.0 (`quantize_config.json`). The model card does not name the calibration data. Quality on the 1000-task hidden set: 76.0%, same as fp16.
+- **Main model (H7, H8):** [`JunHowie/Qwen3-8B-GPTQ-Int8`](https://huggingface.co/JunHowie/Qwen3-8B-GPTQ-Int8), revision `e131f54dea2ba1f99bbee218f75548ed00646cb9`, Apache-2.0, public. GPTQ 8-bit, group size 128, made from `Qwen/Qwen3-8B` with gptqmodel 4.0.0 (`quantize_config.json`). The model card does not name the calibration data. Quality on the 1000-task hidden set: 76.0%, same as fp16.
+- **fp16 model (H0–H6):** original `Qwen/Qwen3-8B`, revision `b968826d9c46dd6066d109eabc6255188de91218` (same as the baseline). Apache-2.0.
+- **EAGLE-3 draft for 8B (H4–H8):** [`RedHatAI/Qwen3-8B-speculator.eagle3`](https://huggingface.co/RedHatAI/Qwen3-8B-speculator.eagle3), revision `08610ffa01dd9f16731fe8f627b85905b6aa51c4`, Apache-2.0, public. Trained by Red Hat with the [speculators](https://github.com/vllm-project/speculators) library on ShareGPT_Vicuna_unfiltered and ultrachat_200k, thinking off (model card); the library's data config uses the `train_sft` split of ultrachat_200k, not the `test_sft` file the load generator uses. Qwen3-8B verifies every guessed word (standard lossless verification), so answers are Qwen3-8B answers.
+- **Bonus model:** official [`Qwen/Qwen3-30B-A3B-GPTQ-Int4`](https://huggingface.co/Qwen/Qwen3-30B-A3B-GPTQ-Int4), revision `9b534e4318b7ebc3c961a839f13eb18b1833f441` (same as the 30B baseline), Apache-2.0.
+- **EAGLE-3 draft for 30B:** [`RedHatAI/Qwen3-30B-A3B-speculator.eagle3`](https://huggingface.co/RedHatAI/Qwen3-30B-A3B-speculator.eagle3), revision `6afc5aa2477b923467fb9a8d906782b984a9a6ba`, Apache-2.0, public. Trained with speculators on Magpie-Pro-300K-Filtered and ultrachat_200k (model card), with thinking on, while the contest turns thinking off; this probably lowers how often its guesses are accepted (~56%).
 - **Tested, not used:** `Qwen/Qwen3-8B-AWQ` (H2, quality margin too small), `Qwen/Qwen3-0.6B` as draft (H3).
 
 ## Baseline (published, median of 3 Kaggle sessions)
@@ -49,11 +76,6 @@ Or open `notebook/run_on_kaggle.ipynb` and run the cells top to bottom.
 | S4 Burst 0→64→0 | 20% | 55.0 | 0.44 s | 147 ms | 39.4 s |
 
 Quality: 75.3% on the public set (pass mark for us: ≥ 72.3%).
-
-## Best result so far
-
-**H8: score +81.7** (S1 ×1.53, S2 ×1.27, S3 ×4.55, S4 ×1.53), quality 74.3% on 300 tasks (75.3–75.7% in other runs of the same weights; 76.0% on the 1000-task hidden set), errors 0, both GPUs ~95% busy.
-GPTQ-Int8 Qwen3-8B, tensor parallel over 2 GPUs, EAGLE-3 speculative decoding with K chosen by load, long-prompt gate with shortest-first order.
 
 ## Hypotheses
 
@@ -70,21 +92,32 @@ GPTQ-Int8 Qwen3-8B, tensor parallel over 2 GPUs, EAGLE-3 speculative decoding wi
 | H8 | Long-prompt gate lets in the **shortest** waiting prompt first instead of the first one that came (`GATE_ORDER=sjf`, shortest-job-first). Idea seen in a public competitor repo (san777bit/soup-DevOps, H22); written here ourselves | (no prediction written before the run) | Confirmed. S2 ×1.18 → ×1.27: 42 of 64 documents inside the 207 s limit instead of 39; S1, S3, S4 unchanged. Quality 74.3% on 300 tasks vs 75.7% in H7 with the same model: run-to-run noise (4 CRUXEval tasks; the gate never holds the short quality requests). Ready in 120 s (same session, vLLM installed) | S1 83.5 / S2 4.2 / S3 10.0 / S4 84.0 · quality 74.3% · score +81.7 |
 | H9 | Router keeps each dialog on the same GPU | Prefix cache hits in S1 | Dropped: only makes sense with two copies of the model (data parallel). With one tensor-parallel copy the prefix cache is already shared | |
 | H10 | Tune vLLM limits (`--max-num-batched-tokens`, `--max-num-seqs`, memory) | Defaults are made for other GPUs; better batching | Partly done inside H3–H4: `--max-model-len 8192`, CUDA graphs up to 128 tokens, `--kv-cache-memory` | |
+| H11 | Install vLLM from wheels in an attached Kaggle input instead of PyPI (`notebook/prepare_dataset.ipynb`, found by `serve.sh` under `/kaggle/input`) | Faster and more predictable start | Confirmed: offline install ~110 s instead of ~5 min. Kaggle mounts a notebook output at `/kaggle/input/notebooks/<user>/<notebook>/`, two levels deeper than our first search looked; fixed with a deeper search | (startup only) |
+| H12 | Also load the model weights from that input | No HuggingFace download, even faster start | Rejected: loading the Int8 weights took 1202 s (20 min), ~20 s per layer, because the input is read over the network piece by piece. From local disk after a ~1 min HuggingFace download: 8 s. `serve.sh` now takes models from HuggingFace unless `OFFLINE_MODELS=1` | (startup only) |
+
+## Bonus: Qwen3-30B-A3B
+
+Same server and gate, `PRESET = "30b"` in the notebook: official GPTQ-Int4 weights, tensor parallel, EAGLE-3 head for 30B, served as `qwen3-30b-a3b`, scored against `kit/baseline_30b.json` (S1 73.75 / S2 2.7 / S3 11.0 / S4 82.5).
+The kit's 30B baseline has no quality number yet; our runs use the same weights as the baseline and lossless speculative decoding, so their quality is a fair stand-in for the baseline's.
+
+| # | Hypothesis | Expectation | Result | Numbers (S1 / S2 / S3 / S4 good/min · quality · score) |
+|---|---|---|---|---|
+| B1 | The 8B recipe on 30B: EAGLE-3 with a fixed K=2, gate K=2 shortest first | Pass +20 | Confirmed, barely: +20.7. S2 ×1.63 (the gate helps even more than on 8B). S1/S4 almost at the baseline (×1.02, ×1.04): with 30+ requests checking 2 guesses is expensive for a mixture-of-experts model, since every guessed word can wake other experts. S3 only ×1.29: the 30B baseline is already fast (TPOT 10 ms, ~3B active parameters) | S1 75.5 / S2 4.4 / S3 14.2 / S4 85.5 · score +20.7 |
+| B2 | K by load for 30B: 3 guesses at ≤8 requests, 2 at 9–16, 1 above (`[[1,8,3],[9,16,2],[17,512,1]]`) | S1/S4 up, S2/S3 as B1 | _pending_ | |
 
 ## Key findings
 
 1. **Speed of each answer is what counts.** Clients wait for each answer, so faster answers = more answers per minute. In S1, S3 and S4 almost no request broke a speed limit; requests only failed when they had to wait in a queue (H3).
-2. **Speculative decoding pays off where the GPU waits for memory.** With one user (S3) every step mostly reads the weights, so checking 3 guessed words costs almost nothing: ×3. With 30+ requests the GPU is busy, so fewer guesses (K) are better. A simple step-time model picks K for each load (`tools/spec_table.py`).
+2. **Speculative decoding pays off where the GPU waits for memory.** With one user (S3) every step mostly reads the weights, so checking 3 guessed words costs almost nothing. With 30+ requests the GPU is busy, so fewer guesses (K) are better. A simple step-time model picks K for each load (`tools/spec_table.py`).
 3. **Memory decides whether a speed-up survives load.** A separate draft model and CUDA graphs ate the KV cache, requests queued and S1/S4 collapsed (H3, first H4 start). Capping CUDA graphs and setting `--kv-cache-memory` gave the memory back.
 4. **The step model was too pessimistic, and the reason was useful.** Reading each request's KV cache happens once per step, whatever K is. Splitting the per-request cost into two parts predicted that SD helps even at the S4 peak, and it did (H5).
-5. **In S2 the problem was the order, not the speed.** vLLM already reads documents one by one, but every answer was written in steps shared with the next documents' reading. Letting only 2 long prompts in at a time made answers 8× faster (H6).
-6. **GPU utilisation (nvidia-smi) does not show speed.** It was ~100 % for both TP and PP, though PP was 30 % slower.
-7. **Startup is 10–12 min in a clean session, mostly pip.** The 15-minute limit leaves little margin; offline wheels are prepared in `notebook/prepare_dataset.ipynb`.
-8. **Quality check has ~±1 % noise.** The same model gave 74.7–76.0% between runs.
+5. **In S2 the problem was the order, not the speed.** vLLM already reads documents one by one, but every answer was written in steps shared with the next documents' reading. Letting only 2 long prompts in at a time made answers 8× faster (H6); letting the shortest in first put 3 more documents inside the deadline (H8).
+6. **8-bit weights help only where reading the weights dominates.** Int8 gave S3 ×3.0 → ×4.55 and nothing in S1/S2/S4 (H7). The CPU is not the limit either (mean 66%, p95 80%).
+7. **GPU utilisation (nvidia-smi) does not show speed.** It was ~100 % for both TP and PP, though PP was 30 % slower.
+8. **Quality has ~±1 pp run-to-run noise.** The same 8B weights gave 74.3–75.7% on 300 tasks and 76.0% on 1000. With speculative decoding and varying batch sizes the numbers round slightly differently, and close calls can flip.
+9. **Packages from an attached Kaggle input install fast; model weights from it load very slowly** (H11, H12).
 
-9. **Packages from an attached Kaggle input install fast; model weights from it load very slowly.** Offline pip install from wheels: ~110 s instead of ~5 min. Loading the Int8 weights from the same input: 1202 s (vs 8 s from local disk after a ~1 min HuggingFace download), because the input is read over the network in small pieces. So `serve.sh` takes packages from the input and models from HuggingFace.
-
-**Next:** repeat the best config in clean sessions to see the spread; publish the notebooks.
+**Next:** B2 (K by load on 30B); repeat the best configs in clean sessions to see the spread; fixed K=3 vs the K table for the Int8 model (the table was fitted on fp16).
 
 ## What did not work
 
@@ -93,11 +126,15 @@ GPTQ-Int8 Qwen3-8B, tensor parallel over 2 GPUs, EAGLE-3 speculative decoding wi
 - **H3, Qwen3-0.6B as draft:** S3 ×2.45, but the draft's KV cache left 1/3 of the memory, so S1/S4 queued (×0.54, ×0.46).
 - **First H4 start:** crashed, 0.21 GiB left for KV cache; 3.2 GiB per GPU went to CUDA graphs.
 - **Our first K table (H4):** switched SD off above 36 requests where it still helps; fixed in H5.
+- **H12, weights from the Kaggle input:** 20 minutes to load, over the 15-minute start limit.
+- **Our own bug:** `serve.sh` runs with `set -euo pipefail`, and the search for attached wheels (`ls … | head`) failed when nothing was attached, so the script exited silently with an empty log. Fixed with `|| true`, then replaced by `find`.
 
 ## Third-party code and licences
 
 - vLLM — Apache-2.0
 - aiohttp (used by `server/gate.py`) — Apache-2.0
-- Qwen3-8B weights — Apache-2.0
-- RedHatAI/Qwen3-8B-speculator.eagle3 (EAGLE-3 draft) — Apache-2.0
+- Qwen3-8B, Qwen3-30B-A3B-GPTQ-Int4 weights — Apache-2.0
+- JunHowie/Qwen3-8B-GPTQ-Int8 — Apache-2.0
+- RedHatAI/Qwen3-8B-speculator.eagle3, RedHatAI/Qwen3-30B-A3B-speculator.eagle3 (EAGLE-3 drafts) — Apache-2.0
 - `kit/` — provided by the contest organisers
+- Shortest-first order in the gate (H8): idea seen in the public repo san777bit/soup-DevOps; our own implementation
