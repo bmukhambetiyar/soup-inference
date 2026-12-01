@@ -10,7 +10,7 @@ A request is "long" if its prompt text is longer than GATE_CHARS characters (~4 
 Nothing about the request is changed: same body, same answer; only the moment it reaches vLLM.
 """
 import asyncio, json, os
-from aiohttp import web, ClientSession, ClientTimeout, TCPConnector
+from aiohttp import web, ClientSession, ClientTimeout, TCPConnector, ClientConnectorError
 
 UPSTREAM = os.environ.get("GATE_UPSTREAM", "http://127.0.0.1:8001")
 GATE_K = int(os.environ.get("GATE_K", "2"))
@@ -39,7 +39,11 @@ def prompt_chars(body: bytes) -> int:
 async def forward(request: web.Request, body: bytes) -> web.StreamResponse:
     sess: ClientSession = request.app["sess"]
     headers = {k: v for k, v in request.headers.items() if k.lower() in ("content-type", "authorization", "accept")}
-    async with sess.request(request.method, UPSTREAM + request.path_qs, data=body, headers=headers) as up:
+    try:
+        up_ctx = await sess.request(request.method, UPSTREAM + request.path_qs, data=body, headers=headers)
+    except ClientConnectorError:  # vLLM is still starting: answer "not ready" quietly
+        return web.Response(status=503, text="upstream not ready", headers={"Retry-After": "5"})
+    async with up_ctx as up:
         resp = web.StreamResponse(status=up.status)
         for k in ("Content-Type", "Retry-After"):
             if k in up.headers:

@@ -22,7 +22,13 @@ VLLM_VERSION="0.34.0"
 # Found automatically anywhere under /kaggle/input (up to 5 levels deep); without them everything is downloaded as before.
 KAGGLE_INPUT="${KAGGLE_INPUT:-/kaggle/input}"   # attached datasets/notebooks are mounted somewhere below this
 WHEELS_DIR="${WHEELS_DIR:-$(find "$KAGGLE_INPUT" -maxdepth 5 -type d -name wheels -print -quit 2>/dev/null || true)}"
-LOCAL_MODELS="${LOCAL_MODELS:-$(find "$KAGGLE_INPUT" -maxdepth 5 -type d -name models -print -quit 2>/dev/null || true)}"
+# Models from the input are OFF by default: reading weights from a mounted notebook output was ~20 s per layer
+# (12+ min for Int8), while HuggingFace downloads them in ~1 min. Set OFFLINE_MODELS=1 to use them anyway.
+OFFLINE_MODELS="${OFFLINE_MODELS:-0}"
+LOCAL_MODELS="${LOCAL_MODELS:-}"
+if [ "$OFFLINE_MODELS" = "1" ] && [ -z "$LOCAL_MODELS" ]; then
+  LOCAL_MODELS="$(find "$KAGGLE_INPUT" -maxdepth 5 -type d -name models -print -quit 2>/dev/null || true)"
+fi
 echo "[serve] offline wheels: ${WHEELS_DIR:-none}  offline models: ${LOCAL_MODELS:-none}"
 
 if ! python -c "import vllm, sys; sys.exit(vllm.__version__ != '$VLLM_VERSION')" 2>/dev/null; then
@@ -37,6 +43,7 @@ fi
 
 download() {  # download <repo> <revision> <dir>; skipped if already there or copied from the dataset
   local name="${1##*/}"
+  if [ -z "$LOCAL_MODELS" ] && [ -L "$3" ]; then rm -f "$3"; fi   # drop a link to the input left by an earlier run
   if [ ! -f "$3/config.json" ] && [ -n "$LOCAL_MODELS" ] && [ -f "$LOCAL_MODELS/$name/config.json" ]; then
     echo "[serve] using $1 from $LOCAL_MODELS/$name"
     mkdir -p "$(dirname "$3")" && ln -sfn "$LOCAL_MODELS/$name" "$3"
