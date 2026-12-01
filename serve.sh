@@ -19,9 +19,11 @@ GATE_K="${GATE_K:-0}"                  # >0 = put server/gate.py in front: at mo
 VLLM_VERSION="0.34.0"
 
 # Pre-downloaded packages/weights from an attached Kaggle Dataset (see notebook/prepare_dataset.ipynb).
-# Found automatically under /kaggle/input/*/; without a dataset everything is downloaded as before.
-WHEELS_DIR="${WHEELS_DIR:-$(ls -d /kaggle/input/*/wheels 2>/dev/null | head -1 || true)}"
-LOCAL_MODELS="${LOCAL_MODELS:-$(ls -d /kaggle/input/*/models 2>/dev/null | head -1 || true)}"
+# Found automatically anywhere under /kaggle/input (up to 5 levels deep); without them everything is downloaded as before.
+KAGGLE_INPUT="${KAGGLE_INPUT:-/kaggle/input}"   # attached datasets/notebooks are mounted somewhere below this
+WHEELS_DIR="${WHEELS_DIR:-$(find "$KAGGLE_INPUT" -maxdepth 5 -type d -name wheels -print -quit 2>/dev/null || true)}"
+LOCAL_MODELS="${LOCAL_MODELS:-$(find "$KAGGLE_INPUT" -maxdepth 5 -type d -name models -print -quit 2>/dev/null || true)}"
+echo "[serve] offline wheels: ${WHEELS_DIR:-none}  offline models: ${LOCAL_MODELS:-none}"
 
 if ! python -c "import vllm, sys; sys.exit(vllm.__version__ != '$VLLM_VERSION')" 2>/dev/null; then
   if [ -n "$WHEELS_DIR" ]; then
