@@ -15,6 +15,7 @@ SPEC_TOKENS="${SPEC_TOKENS:-3}"         # how many words the draft model guesses
 SPEC_METHOD="${SPEC_METHOD:-}"          # empty = separate small model; "eagle3" = EAGLE-3 draft head
 SPEC_PER_BS="${SPEC_PER_BS:-}"          # optional K by load: [[from,to,K],...], or "auto" = computed by tools/spec_table.py
 EXTRA_ARGS="${EXTRA_ARGS:-}"
+SERVED_NAME="${SERVED_NAME:-qwen3-8b}"       # model name in the API; the bonus model uses qwen3-30b-a3b
 GATE_K="${GATE_K:-0}"                  # >0 = put server/gate.py in front: at most GATE_K long prompts in vLLM at once
 VLLM_VERSION="0.34.0"
 
@@ -78,11 +79,11 @@ case "$MODE" in
   *)   echo "[serve] unknown MODE=$MODE (use tp2 or pp2)"; exit 1 ;;
 esac
 
-echo "[serve] MODE=$MODE  MODEL=$MODEL_REPO  DRAFT=${DRAFT_REPO:-none}  SPEC_TOKENS=$SPEC_TOKENS  SPEC_METHOD=${SPEC_METHOD:-draft_model}  SPEC_PER_BS=${SPEC_PER_BS:-none}  GATE_K=$GATE_K  EXTRA_ARGS=$EXTRA_ARGS"
+echo "[serve] MODE=$MODE  MODEL=$MODEL_REPO as $SERVED_NAME  DRAFT=${DRAFT_REPO:-none}  SPEC_TOKENS=$SPEC_TOKENS  SPEC_METHOD=${SPEC_METHOD:-draft_model}  SPEC_PER_BS=${SPEC_PER_BS:-none}  GATE_K=$GATE_K  EXTRA_ARGS=$EXTRA_ARGS"
 if [ "$GATE_K" -gt 0 ]; then
   echo "[serve] gate on: vLLM on :8001, gate on :$PORT, GATE_K=$GATE_K"
   # shellcheck disable=SC2086
-  vllm serve "$MODEL_DIR" --served-model-name qwen3-8b $PARALLEL --dtype half --port 8001 "${SPEC[@]}" $EXTRA_ARGS &
+  vllm serve "$MODEL_DIR" --served-model-name "$SERVED_NAME" $PARALLEL --dtype half --port 8001 "${SPEC[@]}" $EXTRA_ARGS &
   VLLM_PID=$!
   GATE_K="$GATE_K" PORT="$PORT" GATE_UPSTREAM=http://127.0.0.1:8001 python "$(dirname "$0")/server/gate.py" &
   GATE_PID=$!
@@ -91,4 +92,4 @@ if [ "$GATE_K" -gt 0 ]; then
   exit $?
 fi
 # shellcheck disable=SC2086
-exec vllm serve "$MODEL_DIR" --served-model-name qwen3-8b $PARALLEL --dtype half --port "$PORT" "${SPEC[@]}" $EXTRA_ARGS
+exec vllm serve "$MODEL_DIR" --served-model-name "$SERVED_NAME" $PARALLEL --dtype half --port "$PORT" "${SPEC[@]}" $EXTRA_ARGS
