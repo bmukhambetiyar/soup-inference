@@ -20,8 +20,8 @@ VLLM_VERSION="0.34.0"
 
 # Pre-downloaded packages/weights from an attached Kaggle Dataset (see notebook/prepare_dataset.ipynb).
 # Found automatically under /kaggle/input/*/; without a dataset everything is downloaded as before.
-WHEELS_DIR="${WHEELS_DIR:-$(ls -d /kaggle/input/*/wheels 2>/dev/null | head -1)}"
-LOCAL_MODELS="${LOCAL_MODELS:-$(ls -d /kaggle/input/*/models 2>/dev/null | head -1)}"
+WHEELS_DIR="${WHEELS_DIR:-$(ls -d /kaggle/input/*/wheels 2>/dev/null | head -1 || true)}"
+LOCAL_MODELS="${LOCAL_MODELS:-$(ls -d /kaggle/input/*/models 2>/dev/null | head -1 || true)}"
 
 if ! python -c "import vllm, sys; sys.exit(vllm.__version__ != '$VLLM_VERSION')" 2>/dev/null; then
   if [ -n "$WHEELS_DIR" ]; then
