@@ -8,7 +8,7 @@ Goal: more useful answers per minute (goodput) than the organisers' baseline in 
 | Model | S1 | S2 | S3 | S4 | Quality | Errors | Score |
 |---|---|---|---|---|---|---|---|
 | **Qwen3-8B** (H8, main solution) | 83.5 (×1.53) | 4.2 (×1.27) | 10.0 (×4.55) | 84.0 (×1.53) | 74.3% (300 tasks; 75.3–75.7% in other runs, 76.0% on the 1000-task hidden set; baseline 75.3%) | 0 | **+81.7** |
-| Qwen3-30B-A3B (B1, bonus) | 75.5 (×1.02) | 4.4 (×1.63) | 14.2 (×1.29) | 85.5 (×1.04) | see Bonus | 0 | **+20.7** |
+| Qwen3-30B-A3B (B2, bonus) | 90.75 (×1.23) | 4.4 (×1.63) | 13.8 (×1.25) | 96.5 (×1.17) | see Bonus | 0 | **+31.2** |
 
 Both GPUs are ~95% busy in S1, S2, S4. Server ready in 120–330 s after the start cell (vLLM already installed in that session); a clean session adds ~110 s for the offline install.
 
@@ -98,12 +98,12 @@ Quality: 75.3% on the public set (pass mark for us: ≥ 72.3%).
 ## Bonus: Qwen3-30B-A3B
 
 Same server and gate, `PRESET = "30b"` in the notebook: official GPTQ-Int4 weights, tensor parallel, EAGLE-3 head for 30B, served as `qwen3-30b-a3b`, scored against `kit/baseline_30b.json` (S1 73.75 / S2 2.7 / S3 11.0 / S4 82.5).
-The kit's 30B baseline has no quality number yet; our runs use the same weights as the baseline and lossless speculative decoding, so their quality is a fair stand-in for the baseline's.
+The kit's 30B baseline has no quality number yet; our runs use the same weights as the baseline and lossless speculative decoding, so their quality is a fair stand-in for the baseline's. B1 quality on the public 300 tasks: 79.3% (gsm8k 91%, cruxeval 82%, triviaqa 65%); a public run of the same weights without speculative decoding reported 78.3–80.3%. Start: ready 420 s after the start cell, KV cache 5.9 GiB per GPU.
 
 | # | Hypothesis | Expectation | Result | Numbers (S1 / S2 / S3 / S4 good/min · quality · score) |
 |---|---|---|---|---|
-| B1 | The 8B recipe on 30B: EAGLE-3 with a fixed K=2, gate K=2 shortest first | Pass +20 | Confirmed, barely: +20.7. S2 ×1.63 (the gate helps even more than on 8B). S1/S4 almost at the baseline (×1.02, ×1.04): with 30+ requests checking 2 guesses is expensive for a mixture-of-experts model, since every guessed word can wake other experts. S3 only ×1.29: the 30B baseline is already fast (TPOT 10 ms, ~3B active parameters) | S1 75.5 / S2 4.4 / S3 14.2 / S4 85.5 · score +20.7 |
-| B2 | K by load for 30B: 3 guesses at ≤8 requests, 2 at 9–16, 1 above (`[[1,8,3],[9,16,2],[17,512,1]]`) | S1/S4 up, S2/S3 as B1 | _pending_ | |
+| B1 | The 8B recipe on 30B: EAGLE-3 with a fixed K=2, gate K=2 shortest first | Pass +20 | Confirmed, barely: +20.7. S2 ×1.63 (the gate helps even more than on 8B). S1/S4 almost at the baseline (×1.02, ×1.04): with 30+ requests checking 2 guesses is expensive for a mixture-of-experts model, since every guessed word can wake other experts. S3 only ×1.29: the 30B baseline is already fast (TPOT 10 ms, ~3B active parameters) | S1 75.5 / S2 4.4 / S3 14.2 / S4 85.5 · quality 79.3% (300 tasks) · score +20.7 |
+| B2 | K by load for 30B: 3 guesses at ≤8 requests, 2 at 9–16, 1 above (`[[1,8,3],[9,16,2],[17,512,1]]`) | S1/S4 up, S2/S3 as B1 | Confirmed: +31.2. S1 ×1.02 → ×1.23, S4 ×1.04 → ×1.17, S2 the same (×1.63), S3 ×1.29 → ×1.25 (within noise). Under load the 2nd guess was almost never accepted (per-position acceptance 0.69 / 0.08), so checking it only cost time; one guess is enough there. With one user 3 guesses: acceptance 0.70 / 0.44 / 0.29, 2.44 words per step. GPUs 94% / 95%, CPU mean 70%, p95 81% | S1 90.75 / S2 4.4 / S3 13.8 / S4 96.5 · score +31.2 |
 
 ## Key findings
 
@@ -117,7 +117,7 @@ The kit's 30B baseline has no quality number yet; our runs use the same weights 
 8. **Quality has ~±1 pp run-to-run noise.** The same 8B weights gave 74.3–75.7% on 300 tasks and 76.0% on 1000. With speculative decoding and varying batch sizes the numbers round slightly differently, and close calls can flip.
 9. **Packages from an attached Kaggle input install fast; model weights from it load very slowly** (H11, H12).
 
-**Next:** B2 (K by load on 30B); repeat the best configs in clean sessions to see the spread; fixed K=3 vs the K table for the Int8 model (the table was fitted on fp16).
+**Next:** repeat the best configs in clean sessions to see the spread; fixed K=3 vs the K table for the Int8 model (the table was fitted on fp16).
 
 ## What did not work
 
