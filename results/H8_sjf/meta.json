@@ -1,0 +1,22 @@
+{
+ "run": "H8_sjf",
+ "MODE": "tp2",
+ "MODEL_REPO": "JunHowie/Qwen3-8B-GPTQ-Int8",
+ "MODEL_REVISION": "e131f54dea2ba1f99bbee218f75548ed00646cb9",
+ "DRAFT_REPO": "RedHatAI/Qwen3-8B-speculator.eagle3",
+ "DRAFT_REVISION": "08610ffa01dd9f16731fe8f627b85905b6aa51c4",
+ "SPEC_TOKENS": "3",
+ "SPEC_METHOD": "eagle3",
+ "SPEC_PER_BS": "auto",
+ "EXTRA_ARGS": "--max-model-len 8192 --compilation-config {\"max_cudagraph_capture_size\":128} --kv-cache-memory 5368709120",
+ "GATE_K": "2",
+ "GATE_ORDER": "sjf",
+ "smoke": false,
+ "startup_s": 120,
+ "since_nb_s": 122,
+ "since_boot_s": 4061,
+ "gpu_mean_util": {
+  "0": 95.0,
+  "1": 95.0
+ }
+}
