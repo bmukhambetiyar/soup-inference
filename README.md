@@ -94,6 +94,7 @@ Quality: 75.3% on the public set (pass mark for us: ≥ 72.3%).
 | H10 | Tune vLLM limits (`--max-num-batched-tokens`, `--max-num-seqs`, memory) | Defaults are made for other GPUs; better batching | Partly done inside H3–H4: `--max-model-len 8192`, CUDA graphs up to 128 tokens, `--kv-cache-memory` | |
 | H11 | Install vLLM from wheels in an attached Kaggle input instead of PyPI (`notebook/prepare_dataset.ipynb`, found by `serve.sh` under `/kaggle/input`) | Faster and more predictable start | Confirmed: offline install ~110 s instead of ~5 min. Kaggle mounts a notebook output at `/kaggle/input/notebooks/<user>/<notebook>/`, two levels deeper than our first search looked; fixed with a deeper search | (startup only) |
 | H12 | Also load the model weights from that input | No HuggingFace download, even faster start | Rejected: loading the Int8 weights took 1202 s (20 min), ~20 s per layer, because the input is read over the network piece by piece. From local disk after a ~1 min HuggingFace download: 8 s. `serve.sh` now takes models from HuggingFace unless `OFFLINE_MODELS=1` | (startup only) |
+| H13 | Always 3 guesses (fixed K=3, no K table), everything else as H8. The K table was fitted on fp16; a public run on the same Int8 model found fixed K=3 better | S1: no change in answer speed; S2: may change, maybe up; S3: no change (K is already 3 there); S4: may go up | _pending_ | |
 
 ## Bonus: Qwen3-30B-A3B
 
