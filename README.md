@@ -157,7 +157,7 @@ The kit's 30B baseline has no quality number yet; our runs use the same weights 
 
 - **Long chat prompts wait at the gate.** The gate treats any prompt longer than 10,000 characters as a long document and lets at most 2 of them into vLLM at once. In the public scenarios only the 64 S2 documents crossed that line (gate counter: 64 long, 983 short). If the final S1/S4 dialogs are longer (the spec says up to ~3000 tokens, about 12,000 characters), some of them will queue behind each other and their TTFT grows. We did not change the threshold without data to tune it on.
 - **Start time depends on the wheels input.** With the wheels notebook attached the server was ready in 570–705 s in fresh sessions; without it vLLM installs from PyPI, which adds several minutes and comes close to the 15-minute limit.
-- **The API endpoints the kit does not call** (`/v1/completions`, `/v1/models`, `/health`) are passed through the gate to vLLM unchanged; the notebook's cell 5 checks all of them, streaming and non-streaming, with `ignore_eos` and `include_usage`.
+- **The API endpoints the kit does not call** (`/v1/completions`, `/v1/models`, `/health`) are passed through the gate to vLLM unchanged; the notebook's cell 5 checks all of them, streaming and non-streaming, with `ignore_eos` and `include_usage`. On the final 8B server all 6 checks passed (`/health` 200, `/v1/models` lists `qwen3-8b`, `/v1/completions` and `/v1/chat/completions` return exactly `max_tokens` tokens in `usage`, both streamed in 17–18 chunks and not streamed).
 
 ## Third-party code and licences
 
