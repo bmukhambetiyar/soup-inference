@@ -7,18 +7,18 @@ Goal: more useful answers per minute (goodput) than the organisers' baseline in 
 
 Goodput = answers per minute that met the time limits. In brackets: how many times faster than the baseline.
 
-| | Baseline 8B | **Ours, Qwen3-8B (H8)** | Baseline 30B | Ours, Qwen3-30B-A3B (B2, bonus) |
+| | Baseline 8B | **Ours, Qwen3-8B (H14, 2 runs)** | Baseline 30B | Ours, Qwen3-30B-A3B (B2, bonus) |
 |---|---|---|---|---|
-| S1 chat, 32 clients | 54.5 | **83.5** (×1.53) | 73.75 | 90.75 (×1.23) |
-| S2 64 long documents | 3.3 | **4.2** (×1.27) | 2.7 | 4.4 (×1.63) |
-| S3 single user | 2.2 | **10.0** (×4.55) | 11.0 | 13.8 (×1.25) |
-| S4 burst 0→64→0 | 55.0 | **84.0** (×1.53) | 82.5 | 96.5 (×1.17) |
-| Quality, 300 tasks | 75.3% | 74.3% (75.0–75.7% in other runs) | — | 78.7% |
-| Quality, 1000 hidden tasks | — | 76.0% | — | 79.4% |
+| S1 chat, 32 clients | 54.5 | **86.75–90.25** (×1.59–1.66) | 73.75 | 90.75 (×1.23) |
+| S2 64 long documents | 3.3 | **4.3** (×1.30) | 2.7 | 4.4 (×1.63) |
+| S3 single user | 2.2 | **9.8–10.0** (×4.45–4.55) | 11.0 | 13.8 (×1.25) |
+| S4 burst 0→64→0 | 55.0 | **86.0–89.0** (×1.56–1.62) | 82.5 | 96.5 (×1.17) |
+| Quality, 300 tasks | 75.3% | 75.0% (74.3–75.7% across all Int8 runs) | — | 78.7% |
+| Quality, 1000 hidden tasks | — | 76.0% (same weights, H7) | — | 79.4% |
 | Errors | | 0 | | 0 |
-| Contest score | | **+81.7** | | **+31.2** |
+| Contest score | | **+86.1 / +89.2** | | **+31.2** |
 
-Both GPUs ~94–95% busy. Ready to serve 570 s after the start cell in a fresh session, offline install included (H13; limit 15 min); 120–420 s when vLLM is already installed in the session.
+Both GPUs ~94–95% busy. Ready to serve 570–630 s after the start cell in a fresh session, offline install included (H13, H14 ×2; limit 15 min); 120–420 s when vLLM is already installed in the session.
 
 ## How it works
 
@@ -59,7 +59,7 @@ git clone https://github.com/bmukhambetiyar/soup-inference.git && cd soup-infere
 MODEL_REPO=JunHowie/Qwen3-8B-GPTQ-Int8 MODEL_REVISION=e131f54dea2ba1f99bbee218f75548ed00646cb9 \
 DRAFT_REPO=RedHatAI/Qwen3-8B-speculator.eagle3 DRAFT_REVISION=08610ffa01dd9f16731fe8f627b85905b6aa51c4 \
 SPEC_METHOD=eagle3 SPEC_PER_BS=auto GATE_K=2 GATE_ORDER=sjf \
-EXTRA_ARGS='--max-model-len 8192 --compilation-config {"max_cudagraph_capture_size":128} --kv-cache-memory 5368709120' \
+EXTRA_ARGS='--max-model-len 8192 --compilation-config {"max_cudagraph_capture_size":128} --kv-cache-memory 5368709120 --max-num-batched-tokens 8192' \
 bash serve.sh                    # http://localhost:8000, model name qwen3-8b
 ```
 
@@ -103,7 +103,7 @@ Quality: 75.3% on the public set (pass mark for us: ≥ 72.3%).
 | H11 | Install vLLM from wheels in an attached Kaggle input instead of PyPI (`notebook/prepare_dataset.ipynb`, found by `serve.sh` under `/kaggle/input`) | Faster and more predictable start | Confirmed: offline install ~110 s instead of ~5 min. Kaggle mounts a notebook output at `/kaggle/input/notebooks/<user>/<notebook>/`, two levels deeper than our first search looked; fixed with a deeper search | (startup only) |
 | H12 | Also load the model weights from that input | No HuggingFace download, even faster start | Rejected: loading the Int8 weights took 1202 s (20 min), ~20 s per layer, because the input is read over the network piece by piece. From local disk after a ~1 min HuggingFace download: 8 s. `serve.sh` now takes models from HuggingFace unless `OFFLINE_MODELS=1` | (startup only) |
 | H13 | Always 3 guesses (fixed K=3, no K table), everything else as H8. The K table was fitted on fp16; a public run on the same Int8 model found fixed K=3 better | S1: no change in answer speed; S2: may change, maybe up; S3: no change (K is already 3 there); S4: may go up | Not confirmed: goodput almost unchanged, score +78.5 vs +81.7 for H8. S1 ×1.52 (H8 ×1.53), S2 ×1.27 (same), S3 ×4.36 (×4.55), S4 ×1.47 (×1.53). S3 has K=3 in both runs, so its −4% shows the run-to-run noise; the S4 difference is about the same size. Under load the 3rd guess was rarely accepted (per-position acceptance ~0.55 / 0.30 / 0.13, at worst 0.05; with few requests ~0.75 / 0.55 / 0.40), so it brings little. Prediction: S1 and S3 right, S2 and S4 wrong (no change). Kept the K table. Quality 75.0%. A first attempt in another session hung at the start of a scenario with no error in the notebook; the repeat ran cleanly | S1 83.0 / S2 4.2 / S3 9.6 / S4 81.0 · quality 75.0% · score +78.5 |
-| H14 | Up to 8192 tokens per step (`--max-num-batched-tokens 8192`, default 2048), everything else as H8. vLLM warns in the H8 log that 2048 "may lead to suboptimal performance" with speculative decoding; a long S2 document is then read in several steps | S2: goodput may go up (not sure); S1, S3, S4: no prediction | Score +86.1 vs +81.7 for H8: S1 ×1.53 → ×1.59, S2 ×1.27 → ×1.30 (43 of 64 documents in time instead of 42), S3 ×4.55 (same), S4 ×1.53 → ×1.56. Each change is within the ~4% run-to-run noise; repeat run pending. The vLLM warning is gone, no errors. Ready in 630 s from a fresh session | S1 86.75 / S2 4.3 / S3 10.0 / S4 86.0 · quality 75.0% · score +86.1 |
+| H14 | Up to 8192 tokens per step (`--max-num-batched-tokens 8192`, default 2048), everything else as H8. vLLM warns in the H8 log that 2048 "may lead to suboptimal performance" with speculative decoding; a long S2 document is then read in several steps | S2: goodput may go up (not sure); S1, S3, S4: no prediction | Score +86.1 vs +81.7 for H8: S1 ×1.53 → ×1.59, S2 ×1.27 → ×1.30 (43 of 64 documents in time instead of 42), S3 ×4.55 (same), S4 ×1.53 → ×1.56. Each change is within the ~4% run-to-run noise, so we repeated it in a fresh session: +89.2 (S1 ×1.66, S2 ×1.30, S3 ×4.45, S4 ×1.62). Both runs are above H8 in S1, S2 and S4, so the gain looks real but small; H8 itself was run once. The vLLM warning is gone, no errors. Ready in 630 s from a fresh session | run 1: S1 86.75 / S2 4.3 / S3 10.0 / S4 86.0 · quality 75.0% · score +86.1; run 2: S1 90.25 / S2 4.3 / S3 9.8 / S4 89.0 · quality 75.0% · score +89.2 |
 
 ## Bonus: Qwen3-30B-A3B
 
