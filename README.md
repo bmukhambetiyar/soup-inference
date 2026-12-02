@@ -55,6 +55,7 @@ loadgen ──► :8000 server/gate.py ──► :8001 vLLM 0.34, Qwen3-8B GPTQ-
 | `serve.sh` | Starts the server with one command. Model, draft, K table, gate and extra vLLM flags via env vars; installs vLLM offline if wheels are attached |
 | `server/gate.py` | Long-prompt gate: small proxy in front of vLLM (H6, H8) |
 | `tools/spec_table.py` | Step-time model that picks the number of guesses K for each load (H4, H5) |
+| `tools/api_check.py` | Checks the API the spec requires: `/health`, `/v1/models`, `/v1/completions` and `/v1/chat/completions`, streaming and not, with `ignore_eos` and `include_usage` (notebook cell 5) |
 | `notebook/run_on_kaggle.ipynb` | Kaggle notebook: clones this repo, starts the server (`PRESET = "8b"` or `"30b"`), runs quality check + load test + score, saves results and a zip |
 | `notebook/run_on_kaggle_30b.ipynb` | The same notebook with `PRESET = "30b"` (bonus) |
 | `notebook/prepare_dataset.ipynb` | One-off notebook: downloads the vLLM wheels; its output is attached to the main notebook as an input. Published on Kaggle as [vllm-0-34-offline-wheels](https://www.kaggle.com/code/bibarysmukhambetiyar/vllm-0-34-offline-wheels) |
