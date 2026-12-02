@@ -7,18 +7,18 @@ Goal: more useful answers per minute (goodput) than the organisers' baseline in 
 
 Goodput = answers per minute that met the time limits. In brackets: how many times faster than the baseline.
 
-| | Baseline 8B | **Ours, Qwen3-8B (H14, 2 runs)** | Baseline 30B | Ours, Qwen3-30B-A3B (B2 / B3, bonus) |
+| | Baseline 8B | **Ours, Qwen3-8B (H14, 3 runs)** | Baseline 30B | Ours, Qwen3-30B-A3B (B2 / B3, bonus) |
 |---|---|---|---|---|
-| S1 chat, 32 clients | 54.5 | **86.75–90.25** (×1.59–1.66) | 73.75 | 90.75 / 89.75 (×1.23 / ×1.22) |
-| S2 64 long documents | 3.3 | **4.3** (×1.30) | 2.7 | 4.4 (×1.63) |
+| S1 chat, 32 clients | 54.5 | **81.75–90.25** (×1.50–1.66) | 73.75 | 90.75 / 89.75 (×1.23 / ×1.22) |
+| S2 64 long documents | 3.3 | **4.1–4.3** (×1.24–1.30) | 2.7 | 4.4 (×1.63) |
 | S3 single user | 2.2 | **9.8–10.0** (×4.45–4.55) | 11.0 | 13.8 (×1.25) |
-| S4 burst 0→64→0 | 55.0 | **86.0–89.0** (×1.56–1.62) | 82.5 | 96.5 / 95.0 (×1.17 / ×1.15) |
+| S4 burst 0→64→0 | 55.0 | **82.5–89.0** (×1.50–1.62) | 82.5 | 96.5 / 95.0 (×1.17 / ×1.15) |
 | Quality, 300 tasks | 75.3% | 75.0% (74.3–75.7% across all Int8 runs) | — | 78.7% / 77.7% |
 | Quality, 1000 hidden tasks | — | 76.0% (same weights, H7) | — | 79.4% |
 | Errors | | 0 | | 0 |
-| Contest score | | **+86.1 / +89.2** | | **+31.2 / +30.3** |
+| Contest score | | **+86.1 / +89.2 / +78.6** | | **+31.2 / +30.3** |
 
-Both GPUs ~94–95% busy. Ready to serve 570–705 s after the start cell in a fresh session, offline install included (4 fresh sessions; limit 15 min); 120–420 s when vLLM is already installed in the session.
+Both GPUs ~94–95% busy. Ready to serve 570–705 s after the start cell in a fresh session, offline install included (5 fresh sessions; limit 15 min); 120–420 s when vLLM is already installed in the session.
 
 ## Submission
 
@@ -46,7 +46,7 @@ loadgen ──► :8000 server/gate.py ──► :8001 vLLM 0.34, Qwen3-8B GPTQ-
 4. **Memory for the KV cache** (H3, H4): CUDA graphs only up to 128 tokens per step (no decode step here is bigger) and `--kv-cache-memory` set by hand. Without this the draft and the graphs left almost no KV cache.
 5. **Long-prompt gate** (H6, H8): a ~120-line proxy. At most 2 prompts longer than 10,000 characters are inside vLLM at a time; the waiting ones go in shortest first. The S2 answers are then written in seconds instead of being stretched by the next documents' reading, and more documents finish inside the 207 s limit. Chat and single-user requests are never held.
 6. **Fast start** (H11, H12): vLLM is installed from wheels in an attached Kaggle notebook output; model weights come from HuggingFace (faster than reading them from the input).
-7. **Bigger steps** (H14): up to 8192 tokens per step instead of vLLM's default 2048. With speculative decoding the draft slots took part of the 2048 budget (vLLM warns about it). Two runs each: +79.4 / +81.7 without, +86.1 / +89.2 with.
+7. **Bigger steps** (H14): up to 8192 tokens per step instead of vLLM's default 2048. With speculative decoding the draft slots took part of the 2048 budget (vLLM warns about it). Runs: +79.4 / +81.7 without, +86.1 / +89.2 / +78.6 with (the third is the saved Kaggle version).
 
 ## Repository layout
 
@@ -117,7 +117,7 @@ Quality: 75.3% on the public set (pass mark for us: ≥ 72.3%).
 | H11 | Install vLLM from wheels in an attached Kaggle input instead of PyPI (`notebook/prepare_dataset.ipynb`, found by `serve.sh` under `/kaggle/input`) | Faster and more predictable start | Confirmed: offline install ~110 s instead of ~5 min. Kaggle mounts a notebook output at `/kaggle/input/notebooks/<user>/<notebook>/`, two levels deeper than our first search looked; fixed with a deeper search | (startup only) |
 | H12 | Also load the model weights from that input | No HuggingFace download, even faster start | Rejected: loading the Int8 weights took 1202 s (20 min), ~20 s per layer, because the input is read over the network piece by piece. From local disk after a ~1 min HuggingFace download: 8 s. `serve.sh` now takes models from HuggingFace unless `OFFLINE_MODELS=1` | (startup only) |
 | H13 | Always 3 guesses (fixed K=3, no K table), everything else as H8. The K table was fitted on fp16; a public run on the same Int8 model found fixed K=3 better | S1: no change in answer speed; S2: may change, maybe up; S3: no change (K is already 3 there); S4: may go up | Not confirmed: goodput almost unchanged, score +78.5 vs +81.7 for H8. S1 ×1.52 (H8 ×1.53), S2 ×1.27 (same), S3 ×4.36 (×4.55), S4 ×1.47 (×1.53). S3 has K=3 in both runs, so its −4% shows the run-to-run noise; the S4 difference is about the same size. Under load the 3rd guess was rarely accepted (per-position acceptance ~0.55 / 0.30 / 0.13, at worst 0.05; with few requests ~0.75 / 0.55 / 0.40), so it brings little. Prediction: S1 and S3 right, S2 and S4 wrong (no change). Kept the K table. Quality 75.0%. A first attempt in another session hung at the start of a scenario with no error in the notebook; the repeat ran cleanly | S1 83.0 / S2 4.2 / S3 9.6 / S4 81.0 · quality 75.0% · score +78.5 |
-| H14 | Up to 8192 tokens per step (`--max-num-batched-tokens 8192`, default 2048), everything else as H8. vLLM warns in the H8 log that 2048 "may lead to suboptimal performance" with speculative decoding; a long S2 document is then read in several steps | S2: goodput may go up (not sure); S1, S3, S4: no prediction | Score +86.1 vs +81.7 for H8: S1 ×1.53 → ×1.59, S2 ×1.27 → ×1.30 (43 of 64 documents in time instead of 42), S3 ×4.55 (same), S4 ×1.53 → ×1.56. Each change is within the ~4% run-to-run noise, so we repeated it in a fresh session: +89.2 (S1 ×1.66, S2 ×1.30, S3 ×4.45, S4 ×1.62). Then H8 again in a fresh session: +79.4 (S1 ×1.51, S2 ×1.27, S3 ×4.45, S4 ×1.50). Two runs each: H8 +79.4 / +81.7, H14 +86.1 / +89.2, no overlap. Confirmed: about +7 points, mostly S1 and S4 (×1.51–1.53 → ×1.59–1.66). Fewer, larger steps mean less fixed cost per step (weights read, scheduling), and with speculative decoding the draft slots no longer squeeze the 2048-token budget. S2 gained only one document: reading the same documents is the same amount of work The vLLM warning is gone, no errors. Ready in 630 s from a fresh session | run 1: S1 86.75 / S2 4.3 / S3 10.0 / S4 86.0 · quality 75.0% · score +86.1; run 2: S1 90.25 / S2 4.3 / S3 9.8 / S4 89.0 · quality 75.0% · score +89.2 |
+| H14 | Up to 8192 tokens per step (`--max-num-batched-tokens 8192`, default 2048), everything else as H8. vLLM warns in the H8 log that 2048 "may lead to suboptimal performance" with speculative decoding; a long S2 document is then read in several steps | S2: goodput may go up (not sure); S1, S3, S4: no prediction | Score +86.1 vs +81.7 for H8: S1 ×1.53 → ×1.59, S2 ×1.27 → ×1.30 (43 of 64 documents in time instead of 42), S3 ×4.55 (same), S4 ×1.53 → ×1.56. Each change is within the ~4% run-to-run noise, so we repeated it in a fresh session: +89.2 (S1 ×1.66, S2 ×1.30, S3 ×4.45, S4 ×1.62). Then H8 again in a fresh session: +79.4 (S1 ×1.51, S2 ×1.27, S3 ×4.45, S4 ×1.50). Two runs each: H8 +79.4 / +81.7, H14 +86.1 / +89.2, no overlap; it looked like about +7 points, mostly S1 and S4. A third H14 run (the saved Kaggle version, fresh session, same settings, no errors in the log) gave +78.6 (S1 ×1.50, S2 ×1.24, S3 ×4.55, S4 ×1.50), inside the H8 range. So partly confirmed: mean +84.6 vs +80.6, but the spread between runs (±5 points) is as large as the gain, and three runs are not enough to call it. H14 is never worse than H8, so we keep it. Fewer, larger steps mean less fixed cost per step (weights read, scheduling), and with speculative decoding the draft slots no longer squeeze the 2048-token budget. S2 gained only one document: reading the same documents is the same amount of work The vLLM warning is gone, no errors. Ready in 630 s from a fresh session | run 1: S1 86.75 / S2 4.3 / S3 10.0 / S4 86.0 · quality 75.0% · score +86.1; run 2: S1 90.25 / S2 4.3 / S3 9.8 / S4 89.0 · quality 75.0% · score +89.2; run 3 (saved version): S1 81.75 / S2 4.1 / S3 10.0 / S4 82.5 · quality 75.0% · score +78.6 |
 
 ## Bonus: Qwen3-30B-A3B
 
@@ -141,7 +141,7 @@ The kit's 30B baseline has no quality number yet; our runs use the same weights 
 7. **GPU utilisation (nvidia-smi) does not show speed.** It was ~100 % for both TP and PP, though PP was 30 % slower.
 8. **Quality has ~±1 pp run-to-run noise.** The same 8B weights gave 74.3–75.7% on 300 tasks and 76.0% on 1000. With speculative decoding and varying batch sizes the numbers round slightly differently, and close calls can flip.
 9. **Packages from an attached Kaggle input install fast; model weights from it load very slowly** (H11, H12).
-10. **One run is not enough to compare close configs.** The same settings gave +79.4 and +81.7 (H8), +86.1 and +89.2 (H14): about ±3 points, ~4% in S1. We decided H13 and H14 only after a repeat run.
+10. **One run is not enough to compare close configs.** The same settings gave +79.4 and +81.7 (H8), and +86.1, +89.2 and +78.6 (H14): up to 10 points apart, ~10% in S1. Two runs of H14 looked like a clear win; the third fell inside the H8 range. A difference of a few points needs more runs than our GPU quota allowed.
 
 ## What did not work
 
