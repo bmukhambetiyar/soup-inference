@@ -29,7 +29,7 @@ Both GPUs ~94–95% busy. Ready to serve 570–705 s after the start cell in a f
 | vLLM wheels for an offline install (Kaggle notebook, attached as input to both) | [www.kaggle.com/code/bibarysmukhambetiyar/vllm-0-34-offline-wheels](https://www.kaggle.com/code/bibarysmukhambetiyar/vllm-0-34-offline-wheels) |
 | Code (this repo) | https://github.com/bmukhambetiyar/soup-inference |
 
-The server starts with cells 1–4 of the notebook (`bash serve.sh` with the chosen preset) and listens on `http://localhost:8000`. The cells after that are our own measurement with the organisers' kit; the last cell leaves the server running. Everything the start downloads is public: this repo, the wheels notebook, the model weights on HuggingFace. No weights are prepared by us.
+The server starts with cells 1–4 of the notebook (`bash serve.sh` with the chosen preset) and listens on `http://localhost:8000`. The cells after that run the organisers' kit (quality check, load generator, score); they are not needed to start the server, but they give the load generator log for the leaderboard. The last cell leaves the server running. Everything the start downloads is public: this repo, the wheels notebook, the model weights on HuggingFace. No weights are prepared by us.
 
 ## How it works
 
