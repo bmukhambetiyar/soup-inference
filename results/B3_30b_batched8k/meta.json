@@ -1,0 +1,25 @@
+{
+ "run": "B3_30b_batched8k",
+ "preset": "30b",
+ "MODE": "tp2",
+ "SERVED_NAME": "qwen3-30b-a3b",
+ "BASELINE": "kit/baseline_30b.json",
+ "MODEL_REPO": "Qwen/Qwen3-30B-A3B-GPTQ-Int4",
+ "MODEL_REVISION": "9b534e4318b7ebc3c961a839f13eb18b1833f441",
+ "DRAFT_REPO": "RedHatAI/Qwen3-30B-A3B-speculator.eagle3",
+ "DRAFT_REVISION": "6afc5aa2477b923467fb9a8d906782b984a9a6ba",
+ "SPEC_TOKENS": "3",
+ "SPEC_METHOD": "eagle3",
+ "SPEC_PER_BS": "[[1,8,3],[9,16,2],[17,512,1]]",
+ "GATE_K": "2",
+ "GATE_ORDER": "sjf",
+ "EXTRA_ARGS": "--max-model-len 8192 --compilation-config {\"max_cudagraph_capture_size\":128} --max-num-batched-tokens 8192",
+ "smoke": false,
+ "startup_s": 465,
+ "since_nb_s": 467,
+ "since_boot_s": 3505,
+ "gpu_mean_util": {
+  "0": 91.9,
+  "1": 91.7
+ }
+}

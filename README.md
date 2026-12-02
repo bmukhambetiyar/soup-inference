@@ -7,16 +7,16 @@ Goal: more useful answers per minute (goodput) than the organisers' baseline in 
 
 Goodput = answers per minute that met the time limits. In brackets: how many times faster than the baseline.
 
-| | Baseline 8B | **Ours, Qwen3-8B (H14, 2 runs)** | Baseline 30B | Ours, Qwen3-30B-A3B (B2, bonus) |
+| | Baseline 8B | **Ours, Qwen3-8B (H14, 2 runs)** | Baseline 30B | Ours, Qwen3-30B-A3B (B2 / B3, bonus) |
 |---|---|---|---|---|
-| S1 chat, 32 clients | 54.5 | **86.75–90.25** (×1.59–1.66) | 73.75 | 90.75 (×1.23) |
+| S1 chat, 32 clients | 54.5 | **86.75–90.25** (×1.59–1.66) | 73.75 | 90.75 / 89.75 (×1.23 / ×1.22) |
 | S2 64 long documents | 3.3 | **4.3** (×1.30) | 2.7 | 4.4 (×1.63) |
 | S3 single user | 2.2 | **9.8–10.0** (×4.45–4.55) | 11.0 | 13.8 (×1.25) |
-| S4 burst 0→64→0 | 55.0 | **86.0–89.0** (×1.56–1.62) | 82.5 | 96.5 (×1.17) |
-| Quality, 300 tasks | 75.3% | 75.0% (74.3–75.7% across all Int8 runs) | — | 78.7% |
+| S4 burst 0→64→0 | 55.0 | **86.0–89.0** (×1.56–1.62) | 82.5 | 96.5 / 95.0 (×1.17 / ×1.15) |
+| Quality, 300 tasks | 75.3% | 75.0% (74.3–75.7% across all Int8 runs) | — | 78.7% / 77.7% |
 | Quality, 1000 hidden tasks | — | 76.0% (same weights, H7) | — | 79.4% |
 | Errors | | 0 | | 0 |
-| Contest score | | **+86.1 / +89.2** | | **+31.2** |
+| Contest score | | **+86.1 / +89.2** | | **+31.2 / +30.3** |
 
 Both GPUs ~94–95% busy. Ready to serve 570–705 s after the start cell in a fresh session, offline install included (4 fresh sessions; limit 15 min); 120–420 s when vLLM is already installed in the session.
 
@@ -114,7 +114,7 @@ The kit's 30B baseline has no quality number yet; our runs use the same weights 
 |---|---|---|---|---|
 | B1 | The 8B recipe on 30B: EAGLE-3 with a fixed K=2, gate K=2 shortest first | Pass +20 | Confirmed, barely: +20.7. S2 ×1.63 (the gate helps even more than on 8B). S1/S4 almost at the baseline (×1.02, ×1.04): with 30+ requests checking 2 guesses is expensive for a mixture-of-experts model, since every guessed word can wake other experts. S3 only ×1.29: the 30B baseline is already fast (TPOT 10 ms, ~3B active parameters) | S1 75.5 / S2 4.4 / S3 14.2 / S4 85.5 · quality 79.3% (300 tasks) · score +20.7 |
 | B2 | K by load for 30B: 3 guesses at ≤8 requests, 2 at 9–16, 1 above (`[[1,8,3],[9,16,2],[17,512,1]]`) | S1/S4 up, S2/S3 as B1 | Confirmed: +31.2. S1 ×1.02 → ×1.23, S4 ×1.04 → ×1.17, S2 the same (×1.63), S3 ×1.29 → ×1.25 (within noise). Under load the 2nd guess was almost never accepted (per-position acceptance 0.69 / 0.08), so checking it only cost time; one guess is enough there. With one user 3 guesses: acceptance 0.70 / 0.44 / 0.29, 2.44 words per step. GPUs 94% / 95%, CPU mean 70%, p95 81%. Ready in 285 s | S1 90.75 / S2 4.4 / S3 13.8 / S4 96.5 · quality 78.7% (300), 79.4% (1000-task hidden) · score +31.2 |
-| B3 | B2 plus `--max-num-batched-tokens 8192` from H14, so the bonus runs the same final server as the main solution | Still above +20; maybe a small gain in S1/S4 as on 8B | _pending_ | |
+| B3 | B2 plus `--max-num-batched-tokens 8192` from H14, so the bonus runs the same final server as the main solution | Still above +20; maybe a small gain in S1/S4 as on 8B | Confirmed for the bonus: +30.3, about the same as B2 (+31.2). S1 ×1.22 (B2 ×1.23), S2 ×1.63 (same), S3 ×1.25 (same), S4 ×1.15 (×1.17). No gain on 30B, unlike 8B: B2 already runs only 1 guess per request under load, so the 2048 budget was not squeezed. KV cache 5.31 GiB per GPU instead of 5.9 (larger steps need more scratch memory). Quality 77.7% (300 tasks). This is the bonus configuration we submit | S1 89.75 / S2 4.4 / S3 13.8 / S4 95.0 · quality 77.7% · score +30.3 |
 
 ## Key findings
 
