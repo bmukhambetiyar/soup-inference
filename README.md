@@ -20,6 +20,17 @@ Goodput = answers per minute that met the time limits. In brackets: how many tim
 
 Both GPUs ~94–95% busy. Ready to serve 570–705 s after the start cell in a fresh session, offline install included (4 fresh sessions; limit 15 min); 120–420 s when vLLM is already installed in the session.
 
+## Submission
+
+| What | Link |
+|---|---|
+| Main solution, Qwen3-8B (Kaggle notebook) | [www.kaggle.com/code/bibarysmukhambetiyar/qwen3-8b-2xt4-eagle3-server](https://www.kaggle.com/code/bibarysmukhambetiyar/qwen3-8b-2xt4-eagle3-server) |
+| Bonus, Qwen3-30B-A3B (Kaggle notebook) | [www.kaggle.com/code/bibarysmukhambetiyar/qwen3-30b-a3b-2xt4-eagle3-server](https://www.kaggle.com/code/bibarysmukhambetiyar/qwen3-30b-a3b-2xt4-eagle3-server) |
+| vLLM wheels for an offline install (Kaggle notebook, attached as input to both) | [www.kaggle.com/code/bibarysmukhambetiyar/vllm-0-34-offline-wheels](https://www.kaggle.com/code/bibarysmukhambetiyar/vllm-0-34-offline-wheels) |
+| Code (this repo) | https://github.com/bmukhambetiyar/soup-inference |
+
+The server starts with cells 1–4 of the notebook (`bash serve.sh` with the chosen preset) and listens on `http://localhost:8000`. The cells after that are our own measurement with the organisers' kit; the last cell leaves the server running. Everything the start downloads is public: this repo, the wheels notebook, the model weights on HuggingFace. No weights are prepared by us.
+
 ## How it works
 
 ```
@@ -35,6 +46,7 @@ loadgen ──► :8000 server/gate.py ──► :8001 vLLM 0.34, Qwen3-8B GPTQ-
 4. **Memory for the KV cache** (H3, H4): CUDA graphs only up to 128 tokens per step (no decode step here is bigger) and `--kv-cache-memory` set by hand. Without this the draft and the graphs left almost no KV cache.
 5. **Long-prompt gate** (H6, H8): a ~120-line proxy. At most 2 prompts longer than 10,000 characters are inside vLLM at a time; the waiting ones go in shortest first. The S2 answers are then written in seconds instead of being stretched by the next documents' reading, and more documents finish inside the 207 s limit. Chat and single-user requests are never held.
 6. **Fast start** (H11, H12): vLLM is installed from wheels in an attached Kaggle notebook output; model weights come from HuggingFace (faster than reading them from the input).
+7. **Bigger steps** (H14): up to 8192 tokens per step instead of vLLM's default 2048. With speculative decoding the draft slots took part of the 2048 budget (vLLM warns about it). Two runs each: +79.4 / +81.7 without, +86.1 / +89.2 with.
 
 ## Repository layout
 
@@ -44,6 +56,7 @@ loadgen ──► :8000 server/gate.py ──► :8001 vLLM 0.34, Qwen3-8B GPTQ-
 | `server/gate.py` | Long-prompt gate: small proxy in front of vLLM (H6, H8) |
 | `tools/spec_table.py` | Step-time model that picks the number of guesses K for each load (H4, H5) |
 | `notebook/run_on_kaggle.ipynb` | Kaggle notebook: clones this repo, starts the server (`PRESET = "8b"` or `"30b"`), runs quality check + load test + score, saves results and a zip |
+| `notebook/run_on_kaggle_30b.ipynb` | The same notebook with `PRESET = "30b"` (bonus) |
 | `notebook/prepare_dataset.ipynb` | One-off notebook: downloads the vLLM wheels; its output is attached to the main notebook as an input. Published on Kaggle as [vllm-0-34-offline-wheels](https://www.kaggle.com/code/bibarysmukhambetiyar/vllm-0-34-offline-wheels) |
 | `kit/` | The organisers' kit, unchanged: load generator, quality check, scoring, baselines |
 | `results/<run>/` | Evidence for every experiment: `run.json`, `quality.json`, `score.txt`, `gpu.csv`, `cpu.csv`, `meta.json` (settings and startup time) |
@@ -67,9 +80,9 @@ bash serve.sh                    # http://localhost:8000, model name qwen3-8b
 
 ## Weights
 
-- **Main model (H7, H8):** [`JunHowie/Qwen3-8B-GPTQ-Int8`](https://huggingface.co/JunHowie/Qwen3-8B-GPTQ-Int8), revision `e131f54dea2ba1f99bbee218f75548ed00646cb9`, Apache-2.0, public. GPTQ 8-bit, group size 128, made from `Qwen/Qwen3-8B` with gptqmodel 4.0.0 (`quantize_config.json`). The model card does not name the calibration data. Quality on the 1000-task hidden set: 76.0%, same as fp16.
+- **Main model (H7–H14):** [`JunHowie/Qwen3-8B-GPTQ-Int8`](https://huggingface.co/JunHowie/Qwen3-8B-GPTQ-Int8), revision `e131f54dea2ba1f99bbee218f75548ed00646cb9`, Apache-2.0, public. GPTQ 8-bit, group size 128, made from `Qwen/Qwen3-8B` with gptqmodel 4.0.0 (`quantize_config.json`). The model card does not name the calibration data. Quality on the 1000-task hidden set: 76.0%, same as fp16.
 - **fp16 model (H0–H6):** original `Qwen/Qwen3-8B`, revision `b968826d9c46dd6066d109eabc6255188de91218` (same as the baseline). Apache-2.0.
-- **EAGLE-3 draft for 8B (H4–H8):** [`RedHatAI/Qwen3-8B-speculator.eagle3`](https://huggingface.co/RedHatAI/Qwen3-8B-speculator.eagle3), revision `08610ffa01dd9f16731fe8f627b85905b6aa51c4`, Apache-2.0, public. Trained by Red Hat with the [speculators](https://github.com/vllm-project/speculators) library on ShareGPT_Vicuna_unfiltered and ultrachat_200k, thinking off (model card); the library's data config uses the `train_sft` split of ultrachat_200k, not the `test_sft` file the load generator uses. Qwen3-8B verifies every guessed word (standard lossless verification), so answers are Qwen3-8B answers.
+- **EAGLE-3 draft for 8B (H4–H14):** [`RedHatAI/Qwen3-8B-speculator.eagle3`](https://huggingface.co/RedHatAI/Qwen3-8B-speculator.eagle3), revision `08610ffa01dd9f16731fe8f627b85905b6aa51c4`, Apache-2.0, public. Trained by Red Hat with the [speculators](https://github.com/vllm-project/speculators) library on ShareGPT_Vicuna_unfiltered and ultrachat_200k, thinking off (model card); the library's data config uses the `train_sft` split of ultrachat_200k, not the `test_sft` file the load generator uses. Qwen3-8B verifies every guessed word (standard lossless verification), so answers are Qwen3-8B answers.
 - **Bonus model:** official [`Qwen/Qwen3-30B-A3B-GPTQ-Int4`](https://huggingface.co/Qwen/Qwen3-30B-A3B-GPTQ-Int4), revision `9b534e4318b7ebc3c961a839f13eb18b1833f441` (same as the 30B baseline), Apache-2.0.
 - **EAGLE-3 draft for 30B:** [`RedHatAI/Qwen3-30B-A3B-speculator.eagle3`](https://huggingface.co/RedHatAI/Qwen3-30B-A3B-speculator.eagle3), revision `6afc5aa2477b923467fb9a8d906782b984a9a6ba`, Apache-2.0, public. Trained with speculators on Magpie-Pro-300K-Filtered and ultrachat_200k (model card), with thinking on, while the contest turns thinking off; this probably lowers how often its guesses are accepted (~56%).
 - **Tested, not used:** `Qwen/Qwen3-8B-AWQ` (H2, quality margin too small), `Qwen/Qwen3-0.6B` as draft (H3).
@@ -107,7 +120,7 @@ Quality: 75.3% on the public set (pass mark for us: ≥ 72.3%).
 
 ## Bonus: Qwen3-30B-A3B
 
-Same server and gate, `PRESET = "30b"` in the notebook: official GPTQ-Int4 weights, tensor parallel, EAGLE-3 head for 30B, served as `qwen3-30b-a3b`, scored against `kit/baseline_30b.json` (S1 73.75 / S2 2.7 / S3 11.0 / S4 82.5).
+Same server and gate, `PRESET = "30b"` in the notebook (B3 is the submitted configuration): official GPTQ-Int4 weights, tensor parallel, EAGLE-3 head for 30B, served as `qwen3-30b-a3b`, scored against `kit/baseline_30b.json` (S1 73.75 / S2 2.7 / S3 11.0 / S4 82.5).
 The kit's 30B baseline has no quality number yet; our runs use the same weights as the baseline and lossless speculative decoding, so their quality is a fair stand-in for the baseline's. B1 quality on the public 300 tasks: 79.3% (gsm8k 91%, cruxeval 82%, triviaqa 65%); a public run of the same weights without speculative decoding reported 78.3–80.3%. Start: ready 420 s after the start cell, KV cache 5.9 GiB per GPU.
 
 | # | Hypothesis | Expectation (written before the run) | Result | Numbers (S1 / S2 / S3 / S4 good/min · quality · score) |
@@ -141,10 +154,14 @@ The kit's 30B baseline has no quality number yet; our runs use the same weights 
 
 ## Third-party code and licences
 
-- vLLM — Apache-2.0
-- aiohttp (used by `server/gate.py`) — Apache-2.0
-- Qwen3-8B, Qwen3-30B-A3B-GPTQ-Int4 weights — Apache-2.0
-- JunHowie/Qwen3-8B-GPTQ-Int8 — Apache-2.0
-- RedHatAI/Qwen3-8B-speculator.eagle3, RedHatAI/Qwen3-30B-A3B-speculator.eagle3 (EAGLE-3 drafts) — Apache-2.0
-- `kit/` — provided by the contest organisers
-- Shortest-first order in the gate (H8): idea seen in the public repo san777bit/soup-DevOps; our own implementation
+| Component | Used for | Licence |
+|---|---|---|
+| [vLLM 0.34](https://github.com/vllm-project/vllm) | inference engine | Apache-2.0 |
+| [aiohttp](https://github.com/aio-libs/aiohttp) | `server/gate.py` | Apache-2.0 |
+| [huggingface_hub](https://github.com/huggingface/huggingface_hub) | weight download in `serve.sh` | Apache-2.0 |
+| [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), [Qwen/Qwen3-30B-A3B-GPTQ-Int4](https://huggingface.co/Qwen/Qwen3-30B-A3B-GPTQ-Int4) | models | Apache-2.0 |
+| [JunHowie/Qwen3-8B-GPTQ-Int8](https://huggingface.co/JunHowie/Qwen3-8B-GPTQ-Int8) | 8-bit main model | Apache-2.0 |
+| [RedHatAI/Qwen3-8B-speculator.eagle3](https://huggingface.co/RedHatAI/Qwen3-8B-speculator.eagle3), [RedHatAI/Qwen3-30B-A3B-speculator.eagle3](https://huggingface.co/RedHatAI/Qwen3-30B-A3B-speculator.eagle3) | EAGLE-3 drafts | Apache-2.0 |
+| `kit/` | load generator, quality check, scoring | provided by the contest organisers |
+
+The shortest-first order in the gate (H8) is an idea we saw in the public repo [san777bit/soup-DevOps](https://github.com/san777bit/soup-DevOps); the code is our own.
