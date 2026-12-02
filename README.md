@@ -114,6 +114,7 @@ The kit's 30B baseline has no quality number yet; our runs use the same weights 
 |---|---|---|---|---|
 | B1 | The 8B recipe on 30B: EAGLE-3 with a fixed K=2, gate K=2 shortest first | Pass +20 | Confirmed, barely: +20.7. S2 ×1.63 (the gate helps even more than on 8B). S1/S4 almost at the baseline (×1.02, ×1.04): with 30+ requests checking 2 guesses is expensive for a mixture-of-experts model, since every guessed word can wake other experts. S3 only ×1.29: the 30B baseline is already fast (TPOT 10 ms, ~3B active parameters) | S1 75.5 / S2 4.4 / S3 14.2 / S4 85.5 · quality 79.3% (300 tasks) · score +20.7 |
 | B2 | K by load for 30B: 3 guesses at ≤8 requests, 2 at 9–16, 1 above (`[[1,8,3],[9,16,2],[17,512,1]]`) | S1/S4 up, S2/S3 as B1 | Confirmed: +31.2. S1 ×1.02 → ×1.23, S4 ×1.04 → ×1.17, S2 the same (×1.63), S3 ×1.29 → ×1.25 (within noise). Under load the 2nd guess was almost never accepted (per-position acceptance 0.69 / 0.08), so checking it only cost time; one guess is enough there. With one user 3 guesses: acceptance 0.70 / 0.44 / 0.29, 2.44 words per step. GPUs 94% / 95%, CPU mean 70%, p95 81%. Ready in 285 s | S1 90.75 / S2 4.4 / S3 13.8 / S4 96.5 · quality 78.7% (300), 79.4% (1000-task hidden) · score +31.2 |
+| B3 | B2 plus `--max-num-batched-tokens 8192` from H14, so the bonus runs the same final server as the main solution | Still above +20; maybe a small gain in S1/S4 as on 8B | _pending_ | |
 
 ## Key findings
 
