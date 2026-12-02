@@ -126,7 +126,6 @@ The kit's 30B baseline has no quality number yet; our runs use the same weights 
 7. **GPU utilisation (nvidia-smi) does not show speed.** It was ~100 % for both TP and PP, though PP was 30 % slower.
 8. **Quality has ~±1 pp run-to-run noise.** The same 8B weights gave 74.3–75.7% on 300 tasks and 76.0% on 1000. With speculative decoding and varying batch sizes the numbers round slightly differently, and close calls can flip.
 9. **Packages from an attached Kaggle input install fast; model weights from it load very slowly** (H11, H12).
-
 10. **One run is not enough to compare close configs.** The same settings gave +79.4 and +81.7 (H8), +86.1 and +89.2 (H14): about ±3 points, ~4% in S1. We decided H13 and H14 only after a repeat run.
 
 ## What did not work
