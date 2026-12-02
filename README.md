@@ -44,13 +44,13 @@ loadgen ──► :8000 server/gate.py ──► :8001 vLLM 0.34, Qwen3-8B GPTQ-
 | `server/gate.py` | Long-prompt gate: small proxy in front of vLLM (H6, H8) |
 | `tools/spec_table.py` | Step-time model that picks the number of guesses K for each load (H4, H5) |
 | `notebook/run_on_kaggle.ipynb` | Kaggle notebook: clones this repo, starts the server (`PRESET = "8b"` or `"30b"`), runs quality check + load test + score, saves results and a zip |
-| `notebook/prepare_dataset.ipynb` | One-off notebook: downloads the vLLM wheels; its output is attached to the main notebook as an input |
+| `notebook/prepare_dataset.ipynb` | One-off notebook: downloads the vLLM wheels; its output is attached to the main notebook as an input. Published on Kaggle as [vllm-0-34-offline-wheels](https://www.kaggle.com/code/bibarysmukhambetiyar/vllm-0-34-offline-wheels) |
 | `kit/` | The organisers' kit, unchanged: load generator, quality check, scoring, baselines |
 | `results/<run>/` | Evidence for every experiment: `run.json`, `quality.json`, `score.txt`, `gpu.csv`, `cpu.csv`, `meta.json` (settings and startup time) |
 
 ## How to run
 
-**Kaggle notebook** (GPU T4 x2, Internet On): open `notebook/run_on_kaggle.ipynb`, attach the wheels notebook as an input (Add Input → Notebooks; optional, makes the start ~3 min faster), set `PRESET = "8b"` (main) or `"30b"` (bonus) in the second cell, Run All.
+**Kaggle notebook** (GPU T4 x2, Internet On): open `notebook/run_on_kaggle.ipynb`, attach the wheels notebook [vllm-0-34-offline-wheels](https://www.kaggle.com/code/bibarysmukhambetiyar/vllm-0-34-offline-wheels) as an input (Add Input → Notebooks; optional, makes the start ~3 min faster), set `PRESET = "8b"` (main) or `"30b"` (bonus) in the second cell, Run All.
 
 **By hand**, the main solution:
 
