@@ -59,7 +59,7 @@ loadgen ──► :8000 server/gate.py ──► :8001 vLLM 0.34, Qwen3-8B GPTQ-
 | `notebook/run_on_kaggle.ipynb` | Kaggle notebook: clones this repo, starts the server (`PRESET = "8b"` or `"30b"`), runs quality check + load test + score, saves results and a zip |
 | `notebook/run_on_kaggle_30b.ipynb` | The same notebook with `PRESET = "30b"` (bonus) |
 | `notebook/prepare_dataset.ipynb` | One-off notebook: downloads the vLLM wheels; its output is attached to the main notebook as an input. Published on Kaggle as [vllm-0-34-offline-wheels](https://www.kaggle.com/code/bibarysmukhambetiyar/vllm-0-34-offline-wheels) |
-| `kit/` | The organisers' kit, unchanged: load generator, quality check, scoring, baselines |
+| `kit/` | The organisers' kit, unchanged: load generator, quality check, scoring, baselines. The notebook uses the Kaggle dataset `devops-contest-inference-2xt4` instead when it is attached as an input, and falls back to this copy |
 | `results/<run>/` | Evidence for every experiment: `run.json`, `quality.json`, `score.txt`, `gpu.csv`, `cpu.csv`, `meta.json` (settings and startup time) |
 
 ## How to run
